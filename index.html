@@ -83,7 +83,6 @@ tbody tr:hover{background:var(--sunk)}
 tbody tr:last-child td{border-bottom:0}
 .player b{font-weight:600}
 .player small{display:block;color:var(--muted);font-size:12.5px}
-.r1tag{display:inline-block;margin-left:6px;font:600 10.5px/1 var(--body);padding:3px 6px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);vertical-align:1px;white-space:nowrap}
 .pos{display:inline-block;font:600 11.5px/1 var(--mono);padding:4px 6px;border-radius:4px;background:var(--sunk);color:var(--fg);min-width:34px;text-align:center}
 .pos.need{background:var(--accent-soft);color:var(--accent)}
 .mult{font:500 12.5px/1 var(--mono)}
@@ -250,7 +249,7 @@ code{font:13px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:
         <li><b>Berry fit</b> runs from 0.95 to 1.05, based on how often he has drafted each position since 2020 compared with the league.</li>
         <li><b>RAS fit</b> runs from 0.97 to 1.03. Relative Athletic Score is computed from combine results using Kent Lee Platte's method: each measurement is scored 0–10 against every combine player at the position since 2000, and the scores are averaged (6 metrics minimum, with a 40 time counting its two splits). Berry's picks are compared with the league across three bands (below 5, 5 to 8, 8 and up), pulled toward neutral because only about 35 of his picks have a score. Prospects without a RAS are neutral (1.00).</li>
         <li><b>Age fit</b> runs from 0.90 to 1.04. Berry drafts younger than any other GM: since 2020 his picks average 22.1 years old on draft night against 22.7 for the league, and he has never taken a non-QB aged 23.5 or older in Rounds 1–3. Each prospect's draft-day age is compared with how often Berry drafts that age band versus the league (non-QBs, pulled toward neutral), using his Rounds 1–3 pattern for prospects ranked in the top ~96 and his Rounds 4–7 pattern for the rest. QBs are exempt, and ages estimated from recruiting class count half.</li>
-        <li><b>Chance available</b> is the predictive part: it treats each player's draft slot as log-normal around his consensus rank, with the spread taken from how much the outside boards disagree. Players on fewer than 5 boards get a wide default spread. Quarterbacks are centered on where QBs actually go instead: on 2004-2021 big boards, QBs ranked in the top 20 were drafted about 40% earlier than other players with the same rank, QBs ranked 50th or lower about 15% later, and QB draft slots were 1.5 to 2 times as spread out. Players tagged <b>R1 or return</b> stay in school unless they get a first-round grade, so they count as available only at first-round picks, and only in the cases where they'd go by #32.</li>
+        <li><b>Chance available</b> is the predictive part: it treats each player's draft slot as log-normal around his consensus rank, with the spread taken from how much the outside boards disagree. Players on fewer than 5 boards get a wide default spread. Quarterbacks are centered on where QBs actually go instead: on 2004-2021 big boards, QBs ranked in the top 20 were drafted about 40% earlier than other players with the same rank, QBs ranked 50th or lower about 15% later, and QB draft slots were 1.5 to 2 times as spread out. Underclassmen expected to stay in school unless they get a first-round grade count as available only at first-round picks, and only in the cases where they'd go by #32.</li>
       </ul>
       <h3>Known limits</h3>
       <ul>
@@ -273,7 +272,6 @@ const D = JSON.parse(document.getElementById('data').textContent);
 if (D.meta.public) document.body.classList.add('public');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const r1Tag = x => x.r1_only ? ' <span class="r1tag" title="Returns to school unless he gets a first-round grade: only available in Round 1">R1 or return</span>' : '';
 const pct = v => Math.round(v * 100) + '%';
 const needGroups = new Set(D.needs.filter(n => n.need_mult >= 1.0).map(n => n.group));
 const multCell = (n, b, r = 1, a = 1) => {
@@ -322,7 +320,7 @@ function renderTargets() {
   const rows = D.targets.filter(t => t.overall === curPick);
   $('#targetTable tbody').innerHTML = rows.map(t => `<tr>
     <td class="num">${t.tier}</td>
-    <td class="player"><b>${esc(t.player)}</b>${r1Tag(t)}<small>${esc(t.school)}</small></td>
+    <td class="player"><b>${esc(t.player)}</b><small>${esc(t.school)}</small></td>
     <td>${posTag(t)}</td>
     <td class="r num pv">${t.cons_rank ?? ''}</td>
     <td class="r num">${t.browns_score.toFixed(1)}</td>
@@ -367,7 +365,7 @@ function renderBoard() {
   document.querySelectorAll('#boardTable th[data-sort]').forEach(th => { th.classList.toggle('asc', th.dataset.sort === sortK && sortDir === 1); th.classList.toggle('desc', th.dataset.sort === sortK && sortDir === -1); });
   $('#boardTable tbody').innerHTML = rows.slice(0, 250).map(r => `<tr>
     <td class="r num">${r.browns_rank}</td>
-    <td class="player"><b>${esc(r.player)}</b>${r1Tag(r)}<small>${esc(r.school)}</small></td>
+    <td class="player"><b>${esc(r.player)}</b><small>${esc(r.school)}</small></td>
     <td>${posTag(r)}</td>
     <td class="r num pv">${r.cons_rank ?? ''}</td>
     <td class="r num">${r.browns_score.toFixed(1)}</td>
