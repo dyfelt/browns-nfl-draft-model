@@ -309,7 +309,7 @@ function findTradeUp(slot, overpay){
 function makePick(p, auto = false){
   const slot = S.order[S.i];
   S.gone.add(p.r);
-  const k = {type: "pick", pick: slot.pick, round: slot.round, team: slot.team, via: slot.via, r: p.r, auto: slot.team === S.me && auto};
+  const k = {type: "pick", pick: slot.pick, round: slot.round, team: slot.team, via: slot.via, slot: `${slot.round}-${slot.orig}`, r: p.r, auto: slot.team === S.me && auto};
   S.picks.push(k); S.log.push(k);
   (S.byTeam[slot.team] ||= {})[p.g] = ((S.byTeam[slot.team] || {})[p.g] || 0) + 1;
   S.i++;
@@ -533,7 +533,7 @@ async function submitDraft(mine){
   S.submitted = true;
   if (mine.every(k => k.auto)){ $("saved").textContent = "All picks were auto-picked, so this draft isn't counted in the fan consensus."; return; }
   const body = {v: 1, cid: clientId(), team: S.me, rounds: S.rounds, board: D.updated, chaos: S.chaos, cpuTrades: S.cpuTrades,
-    grade: $("grade").textContent, picks: mine.map(k => ({pick: k.pick, round: k.round, r: k.r, n: pmap[k.r].n, auto: !!k.auto})),
+    grade: $("grade").textContent, picks: mine.map(k => ({pick: k.pick, round: k.round, slot: k.slot, r: k.r, n: pmap[k.r].n, auto: !!k.auto})),
     trades: S.trades.map(t => ({sent: t.sent, got: t.got, net: t.net, dir: t.dir}))};
   try {
     const r = await fetch(STATS_URL + "/submit", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
