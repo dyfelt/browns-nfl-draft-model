@@ -85,6 +85,14 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
 .g.A{color:var(--good)} .g.C,.g.D{color:var(--bad)}
 .foot{color:var(--muted);font-size:12.5px;max-width:80ch}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.fanbar{display:flex;justify-content:space-between;align-items:center;gap:14px;background:var(--brown);color:#fff;border-radius:8px;padding:14px 18px;text-decoration:none}
+.fanbar > span:first-child{display:grid;gap:3px}
+.fanbar .eyebrow{color:#f3c9ae}
+.fanbar b{font:700 22px/1.1 var(--display);letter-spacing:.02em}
+.fanbar .sub{font-size:13px;color:#e9dccf}
+.fanbar .go{font:700 17px/1 var(--display);letter-spacing:.05em;text-transform:uppercase;background:var(--accent);color:#fff;border-radius:6px;padding:9px 14px;white-space:nowrap}
+.fanbar:hover .go{filter:brightness(1.1)}
+@media (prefers-color-scheme: dark){.fanbar{background:#3a2412}}
 .tgrid{display:grid;gap:14px;grid-template-columns:1fr 1fr}
 @media (max-width:620px){.tgrid{grid-template-columns:1fr}}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -107,6 +115,8 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
     <h1>2027 Mock Draft <span>Simulator</span></h1>
     <p class="lede">You pick for your team. The other teams pick on their own, by player value from a 10-board consensus big board and by their roster needs, with some randomness so no two drafts go the same way.</p>
   </header>
+
+  <a class="fanbar" id="fanbar" href="consensus.html"><span><span class="eyebrow">Fan consensus</span><b>See who fans take at every pick</b><span class="sub" id="fanCount">Built from every mock finished on this site</span></span><span class="go">View →</span></a>
 
   <section id="setupView" class="card" style="display:grid;gap:14px">
     <h2>Set up your draft</h2>
@@ -167,7 +177,7 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
       </div>
       <table class="recap"><thead><tr><th>Pick</th><th>Player</th><th>Pos</th><th>School</th><th>Board rank</th><th>Value</th></tr></thead><tbody id="recapRows"></tbody></table>
       <div id="recapTrades"></div>
-      <div class="row"><button class="btn" id="copy">Copy share link</button><button class="btn ghost" id="again">Draft again</button><span class="eyebrow" id="copied"></span></div>
+      <div class="row"><button class="btn ghost" id="copy">Copy share link</button><a class="btn" href="consensus.html" style="text-decoration:none">See fan consensus →</a><button class="btn ghost" id="again">Draft again</button><span class="eyebrow" id="copied"></span></div>
       <div class="foot" id="saved"></div>
     </div>
     <div class="card log" id="fullWrap"><h2 style="margin-bottom:8px">Full draft</h2><div class="scroll"><ol id="fullLog"></ol></div></div>
@@ -521,7 +531,7 @@ function start(){
        byTeam: {}, target: {}, offered: new Set(), offer: null, sel: {send: new Set(), get: new Set()},
        mood: Object.fromEntries(Object.keys(D.teams).map(t => [t, -0.02 + Math.random() * 0.08]))};
   posFilter = "ALL"; $("q").value = ""; renderFilters();
-  $("setupView").hidden = true; $("recapView").hidden = true; $("draftView").hidden = false;
+  $("setupView").hidden = true; $("recapView").hidden = true; $("draftView").hidden = false; $("fanbar").hidden = true;
   $("tradePanel").hidden = true; $("offer").hidden = true;
   $("pause").textContent = "Pause"; $("log").innerHTML = "";
   clearHash();
@@ -532,7 +542,12 @@ function renderFilters(){
   $("posFilters").innerHTML = ["ALL", ...D.groups].map(g => `<button class="pos" data-g="${g}" aria-pressed="${g===posFilter}">${g==="ALL"?"All":GL[g]}</button>`).join("");
 }
 
-function toSetup(){ clearTimeout(timer); $("draftView").hidden = true; $("recapView").hidden = true; $("setupView").hidden = false; clearHash(); }
+function toSetup(){ clearTimeout(timer); $("fanbar").hidden = false; $("draftView").hidden = true; $("recapView").hidden = true; $("setupView").hidden = false; clearHash(); }
+
+// live fan count on the banner (fails quietly)
+fetch(STATS_URL + "/stats?days=14").then(r => r.json()).then(st => {
+  if (st.allTime > 0) $("fanCount").textContent = `${st.allTime.toLocaleString()} mock draft${st.allTime === 1 ? "" : "s"} so far · ${st.last24.toLocaleString()} in the last 24 hours`;
+}).catch(() => {});
 
 // --- wiring ---
 teamOpts();
