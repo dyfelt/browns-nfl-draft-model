@@ -85,6 +85,19 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
 .g.A{color:var(--good)} .g.C,.g.D{color:var(--bad)}
 .foot{color:var(--muted);font-size:12.5px;max-width:80ch}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tgrid{display:grid;gap:14px;grid-template-columns:1fr 1fr}
+@media (max-width:620px){.tgrid{grid-template-columns:1fr}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chipbtn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 9px;font-size:13px;cursor:pointer;display:grid;text-align:left;line-height:1.2}
+.chipbtn small{color:var(--muted);font-family:var(--mono);font-size:11px}
+.chipbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.meter .bar{height:10px;background:var(--sunk);border-radius:5px;overflow:hidden;margin:6px 0}
+.meter .bar i{display:block;height:100%;background:var(--warn);width:0}
+.meter .bar i.ok{background:var(--good)}
+.offer{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.log li.trade{grid-template-columns:44px 1fr;color:var(--fg)}
+.log li.trade .num{color:var(--accent);font-weight:700}
+.pos-good{color:var(--good)} .pos-bad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -102,6 +115,7 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
       <label>Rounds <select id="rounds"><option value="1">1 round</option><option value="2">2 rounds</option><option value="3" selected>3 rounds</option><option value="4">4 rounds</option><option value="7">All 7 rounds</option></select></label>
       <label>CPU randomness <select id="chaos"><option value="0.12">Low: chalk</option><option value="0.22" selected>Normal</option><option value="0.35">High: chaos</option></select></label>
       <label>CPU speed <select id="speed"><option value="700">Slow</option><option value="250" selected>Normal</option><option value="40">Fast</option></select></label>
+      <label>CPU-to-CPU trades <select id="cputrades"><option value="0" selected>Off</option><option value="1">On</option></select></label>
       <div><button class="btn" id="start">Start draft</button></div>
     </div>
     <div><div class="eyebrow" style="margin-bottom:6px">Your team's needs (model estimate)</div><div class="needs" id="setupNeeds"></div></div>
@@ -111,10 +125,25 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
     <div class="card status">
       <div class="clock"><div class="o num" id="onPick"></div><div><div class="eyebrow" id="onRound"></div><div class="t" id="onTeam"></div></div></div>
       <div class="row">
+        <button class="btn" id="tradeBtn">Trade</button>
         <button class="btn ghost" id="pause">Pause</button>
         <button class="btn ghost" id="auto" title="Let the computer make your pick">Auto-pick for me</button>
         <button class="btn ghost" id="restart">Restart</button>
       </div>
+    </div>
+    <div class="card offer row" id="offer" hidden style="justify-content:space-between">
+      <div><div class="eyebrow">Trade offer</div><div id="offerText"></div></div>
+      <div class="row"><button class="btn" id="offerYes">Accept</button><button class="btn ghost" id="offerNo">Decline</button></div>
+    </div>
+    <div class="card" id="tradePanel" hidden style="display:grid;gap:14px">
+      <div class="row" style="justify-content:space-between"><h2>Make a trade</h2><label class="row" style="font-size:13px;color:var(--muted)">Trade partner <select id="partner"></select></label></div>
+      <div class="tgrid">
+        <div><div class="eyebrow">You send</div><div class="chips" id="sendList"></div></div>
+        <div><div class="eyebrow">You get</div><div class="chips" id="getList"></div></div>
+      </div>
+      <div class="meter"><div class="bar"><i id="meterFill"></i></div><div class="num" id="meterText"></div></div>
+      <div class="row"><button class="btn" id="propose">Propose trade</button><button class="btn ghost" id="whatTake">What would it take?</button><button class="btn ghost" id="closeTrade">Close</button><span id="tradeMsg"></span></div>
+      <p class="foot" style="margin:0">Picks are valued on a trade-value curve (pick #1 = 1,000 points). A 2028 pick counts as the middle of the next round down. Teams want a little extra to move down, more for a top-10 pick. The draft pauses while this is open.</p>
     </div>
     <div class="grid">
       <div class="card">
@@ -137,12 +166,13 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
         <div style="text-align:right"><div class="grade" id="grade"></div><div class="eyebrow">class grade</div></div>
       </div>
       <table class="recap"><thead><tr><th>Pick</th><th>Player</th><th>Pos</th><th>School</th><th>Board rank</th><th>Value</th></tr></thead><tbody id="recapRows"></tbody></table>
+      <div id="recapTrades"></div>
       <div class="row"><button class="btn" id="copy">Copy share link</button><button class="btn ghost" id="again">Draft again</button><span class="eyebrow" id="copied"></span></div>
     </div>
     <div class="card log" id="fullWrap"><h2 style="margin-bottom:8px">Full draft</h2><div class="scroll"><ol id="fullLog"></ol></div></div>
   </section>
 
-  <p class="foot">Player ranks are an average of 10 public draft analysts' big boards (players a board leaves out are counted just past the end of that board). The draft order comes from current 2026 records and updates daily. Known 2027 pick trades are applied for the Browns only; other teams' trades and compensatory picks are not included. Team needs are a model estimate from 2025–26 positional performance and starters' contracts and ages. Board updated <span id="upd"></span>.</p>
+  <p class="foot">Player ranks are an average of 10 public draft analysts' big boards (players a board leaves out are counted just past the end of that board). The draft order comes from current 2026 records and updates daily. Known 2027 pick trades are applied for the Browns only; other teams' real trades and compensatory picks are not included. Team needs are a model estimate from 2025–26 positional performance and starters' contracts and ages. Board updated <span id="upd"></span>.</p>
 </div>
 
 <script>
@@ -169,14 +199,48 @@ function needsHtml(t, taken){
 // normal draw (Box-Muller)
 function randn(){ let u=0,v=0; while(!u) u=Math.random(); while(!v) v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
 
-function cpuChoose(team, pickNo){
+// ---------- picks and trade values ----------
+// Trade-value curve shaped like modern pick trades: #1 = 1000, #18 ≈ 370, #50 ≈ 170, #100 ≈ 65.
+// Check: the 2016 Rams move to #1 (#15, #43, #45, #76, next year 1st + 3rd) ≈ 1,200 pts, just over the asking price.
+function pickPts(p){ return 1000 * Math.pow(p, -0.25) * Math.exp(-0.016 * (p - 1)); }
+const FUT_SLOT = r => 32 * r + 4;      // a 2028 pick is valued like the middle of the next round down
+function pts(a){ return a.y === 2027 ? pickPts(a.pick) : pickPts(FUT_SLOT(a.round)); }
+function sumPts(list){ return list.reduce((t, a) => t + pts(a), 0); }
+function label(a){
+  const from = a.orig !== a.team ? ` via ${a.orig}` : "";
+  return a.y === 2027 ? `#${a.pick} (R${a.round}${from})` : `2028 R${a.round}${a.orig !== a.team ? ` (${a.orig})` : ""}`;
+}
+function setOwner(a, t){ a.team = t; a.via = a.orig !== t ? a.orig : null; }
+function tradable(t){
+  return S.assets.filter(a => a.team === t && (a.y === 2028 || a.pick - 1 >= S.i));
+}
+// what a CPU team asks for on top of value when it gives these picks up
+function premium(cpu, gives){
+  return 0.05 + (gives.some(a => a.y === 2027 && a.pick <= 10) ? 0.07 : 0) + S.mood[cpu];
+}
+function cpuAccepts(cpu, gets, gives){
+  return gets.length > 0 && gives.length > 0 && sumPts(gets) >= sumPts(gives) * (1 + premium(cpu, gives));
+}
+function doTrade(a, b, aGives, bGives){
+  const entry = {type: "trade", a, b, aGives: aGives.map(label), bGives: bGives.map(label),
+                 net: Math.round(sumPts(bGives) - sumPts(aGives)), at: S.i};
+  aGives.forEach(x => setOwner(x, b));
+  bGives.forEach(x => setOwner(x, a));
+  S.log.push(entry);
+  if (a === S.me || b === S.me) S.trades.push({...entry, net: a === S.me ? entry.net : -entry.net, partner: a === S.me ? b : a,
+                                               sent: a === S.me ? entry.aGives : entry.bGives, got: a === S.me ? entry.bGives : entry.aGives});
+}
+
+// ---------- CPU picking ----------
+function cpuChoose(team, pickNo, noisy = true){
+  if (S.target[team] && !S.gone.has(S.target[team])){ const p = pmap[S.target[team]]; delete S.target[team]; return p; }
   const taken = S.byTeam[team] || {};
   let best = null, bestScore = -1;
   let seen = 0;
   for (const p of D.players){
     if (S.gone.has(p.r)) continue;
     if (++seen > 40) break;                      // teams only look at the top of the remaining board
-    const perceived = p.a * Math.exp(randn() * S.chaos);   // each team sees the player a bit differently
+    const perceived = noisy ? p.a * Math.exp(randn() * S.chaos) : p.a;   // each team sees the player a bit differently
     let score = Math.pow(Math.max(perceived,1), -0.6) * D.teams[team].needs[p.g];
     const k = taken[p.g] || 0;
     if (k) score *= (p.g === "QB" ? 0.25 : Math.pow(0.8, k));   // already filled that spot
@@ -187,12 +251,45 @@ function cpuChoose(team, pickNo){
   return best || D.players.find(p => !S.gone.has(p.r));
 }
 
+// A team further down wants to jump to `slot` for a falling player it needs. Returns {team, player, pkg} or null.
+function findTradeUp(slot, overpay){
+  const seen = new Set([slot.team, S.me]);
+  for (let j = S.i + 2; j < Math.min(S.i + 26, S.all.length); j++){
+    const t = S.all[j].team;
+    if (seen.has(t)) continue;
+    seen.add(t);
+    const p = cpuChoose(t, slot.pick, false);
+    const need = D.teams[t].needs[p.g], hasQB = (S.byTeam[t] || {}).QB;
+    const falling = p.a <= slot.pick + 2;
+    const wants = p.g === "QB" ? (need >= 1.12 && !hasQB) : need >= 1.08;
+    if (!falling || !wants) continue;
+    // package: the pick they move up from, plus the smallest extra pick(s) that close the gap
+    const target = pickPts(slot.pick) * (1 + overpay);
+    const own = tradable(t);
+    const core = own.filter(a => a.y === 2027).sort((x, y) => x.pick - y.pick)[0];
+    if (!core) continue;
+    const pkg = [core];
+    let rest = own.filter(a => a !== core);
+    while (sumPts(pkg) < target && pkg.length < 3 && rest.length){
+      const gap = target - sumPts(pkg);
+      const fits = rest.filter(a => pts(a) >= gap).sort((x, y) => pts(x) - pts(y));
+      const add = fits[0] || rest.sort((x, y) => pts(y) - pts(x))[0];
+      pkg.push(add); rest = rest.filter(a => a !== add);
+    }
+    if (sumPts(pkg) < target || sumPts(pkg) > target * 1.3) continue;   // can't afford it, or only by overpaying a lot
+    return {team: t, player: p, pkg};
+  }
+  return null;
+}
+
 function makePick(p){
   const slot = S.order[S.i];
   S.gone.add(p.r);
-  S.picks.push({pick: slot.pick, round: slot.round, team: slot.team, via: slot.via, r: p.r});
+  const k = {type: "pick", pick: slot.pick, round: slot.round, team: slot.team, via: slot.via, r: p.r};
+  S.picks.push(k); S.log.push(k);
   (S.byTeam[slot.team] ||= {})[p.g] = ((S.byTeam[slot.team] || {})[p.g] || 0) + 1;
   S.i++;
+  $("offer").hidden = true; S.offer = null;
   renderLog();
   step();
 }
@@ -205,7 +302,35 @@ function step(){
   $("onRound").textContent = `Round ${slot.round}` + (slot.via ? ` · via ${slot.via}` : "");
   $("onTeam").innerHTML = `<span class="chip" style="background:${D.teams[slot.team]?.color||"#777"}"></span>${teamLabel(slot.team)}` + (slot.team === S.me ? " · <span style='color:var(--accent)'>you're on the clock</span>" : "");
   renderAvail();
-  if (slot.team === S.me || S.paused) return;
+  if (!$("tradePanel").hidden) renderTrade();
+  if (S.tradeOpen || S.paused) return;
+  if (slot.team === S.me){
+    // sometimes a team calls to move up into your pick
+    if (!S.offered.has(slot.pick)){
+      S.offered.add(slot.pick);
+      const o = Math.random() < 0.45 ? findTradeUp(slot, 0.04 + Math.random() * 0.08) : null;
+      if (o){
+        S.offer = o;
+        $("offerText").innerHTML = `<b>${teamLabel(o.team)}</b> want to move up to #${slot.pick}. They offer <b>${o.pkg.map(label).join(" + ")}</b> `
+          + `<span class="num">(${Math.round(sumPts(o.pkg))} pts for your ${Math.round(pickPts(slot.pick))})</span>. They're eyeing a ${GL[o.player.g]}.`;
+        $("offer").hidden = false;
+      }
+    }
+    return;
+  }
+  // CPU-to-CPU trades (optional): occasionally a team jumps up for a falling player
+  if (S.cpuTrades && !S.offered.has(slot.pick) && slot.round <= 3){
+    S.offered.add(slot.pick);
+    if (Math.random() < 0.07){
+      const o = findTradeUp(slot, 0.02 + Math.random() * 0.12);
+      if (o && cpuAccepts(slot.team, o.pkg, [slot])){
+        doTrade(slot.team, o.team, [slot], o.pkg);
+        S.target[o.team] = o.player.r;
+        renderLog();
+        return step();
+      }
+    }
+  }
   timer = setTimeout(() => makePick(cpuChoose(slot.team, slot.pick)), S.speed);
 }
 
@@ -225,37 +350,125 @@ function renderAvail(){
   $("myNeeds").innerHTML = `<span class="eyebrow" style="background:none;padding:0">${D.teams[S.me].nick} needs:</span>` + needsHtml(S.me, S.byTeam[S.me]);
 }
 
-function logItem(k, mine){
-  const p = pmap[k.r];
-  return `<li class="${mine?"me":""}"><span class="num">${k.pick}</span><span><b>${p.n}</b>, ${p.p}, ${p.s}<br><span class="tm"><span class="chip" style="background:${D.teams[k.team]?.color||"#777"}"></span>${teamLabel(k.team)}${k.via?` (via ${k.via})`:""} · board #${p.r}</span></span></li>`;
+// ---------- trade window ----------
+function openTrade(){
+  S.tradeOpen = true; clearTimeout(timer);
+  const slot = S.order[S.i];
+  const others = Object.keys(D.teams).filter(t => t !== S.me).sort((a, b) => teamLabel(a).localeCompare(teamLabel(b)));
+  const def = slot && slot.team !== S.me ? slot.team : (S.all.slice(S.i).find(a => a.team !== S.me) || {}).team;
+  $("partner").innerHTML = others.map(t => `<option value="${t}"${t === def ? " selected" : ""}>${teamLabel(t)}</option>`).join("");
+  S.sel = {send: new Set(), get: new Set()};
+  $("tradeMsg").textContent = "";
+  $("tradePanel").hidden = false;
+  renderTrade();
+  $("tradePanel").scrollIntoView({behavior: "smooth", block: "nearest"});
 }
-function renderLog(){
-  $("log").innerHTML = S.picks.slice().reverse().map(k => logItem(k, k.team === S.me)).join("");
+function closeTrade(){ S.tradeOpen = false; $("tradePanel").hidden = true; step(); }
+function selAssets(which){ return S.assets.filter(a => S.sel[which].has(a.id)); }
+function chipList(t, which){
+  return tradable(t).sort((x, y) => (x.y - y.y) || (x.y === 2027 ? x.pick - y.pick : x.round - y.round)).map(a =>
+    `<button class="chipbtn" data-w="${which}" data-id="${a.id}" aria-pressed="${S.sel[which].has(a.id)}">${label(a)}<small>${Math.round(pts(a))} pts</small></button>`).join("")
+    || `<span class="foot">No picks left to trade.</span>`;
+}
+function renderTrade(){
+  const t = $("partner").value;
+  // drop selections that are no longer valid (pick used, or partner changed)
+  S.sel.send = new Set([...S.sel.send].filter(id => tradable(S.me).some(a => a.id === id)));
+  S.sel.get = new Set([...S.sel.get].filter(id => tradable(t).some(a => a.id === id)));
+  $("sendList").innerHTML = chipList(S.me, "send");
+  $("getList").innerHTML = chipList(t, "get");
+  const send = selAssets("send"), get = selAssets("get");
+  const need = get.length ? sumPts(get) * (1 + premium(t, get)) : 0;
+  const sp = sumPts(send), gp = sumPts(get);
+  const ok = get.length && send.length && sp >= need;
+  $("meterFill").style.width = (need ? Math.min(100, 100 * sp / need) : 0) + "%";
+  $("meterFill").className = ok ? "ok" : "";
+  $("meterText").innerHTML = `You send <b>${Math.round(sp)}</b> pts · you get <b>${Math.round(gp)}</b> pts`
+    + (get.length ? ` · ${D.teams[t].nick} want about <b>${Math.round(need)}</b> pts` + (ok ? ` <span class="pos-good">· they'd say yes</span>` : ` <span class="pos-bad">· not enough yet</span>`) : ` · pick what you want from ${D.teams[t].nick}`);
+}
+function propose(){
+  const t = $("partner").value, send = selAssets("send"), get = selAssets("get");
+  if (!send.length || !get.length){ $("tradeMsg").textContent = "Pick at least one pick on each side."; return; }
+  if (!cpuAccepts(t, send, get)){ $("tradeMsg").innerHTML = `<span class="pos-bad">${D.teams[t].nick} said no.</span> Try "What would it take?"`; return; }
+  doTrade(S.me, t, send, get);
+  renderLog();
+  $("tradeMsg").innerHTML = `<span class="pos-good">Trade done.</span>`;
+  S.sel = {send: new Set(), get: new Set()};
+  renderTrade();
+}
+// cheapest package of up to 5 of your picks that the partner would take for what you've selected
+function whatWouldItTake(){
+  const t = $("partner").value, get = selAssets("get");
+  if (!get.length){ $("tradeMsg").textContent = "First pick what you want from them."; return; }
+  const need = sumPts(get) * (1 + premium(t, get));
+  const mine = tradable(S.me).filter(a => !get.includes(a));
+  // search every package of 1-5 picks; keep the cheapest that clears, fewer picks breaking near-ties
+  const vals = mine.map(pts);
+  let best = null, bestPts = Infinity;
+  (function go(start, set, total){
+    if (total >= need){
+      if (total < bestPts - 1 || (Math.abs(total - bestPts) <= 1 && set.length < best.length)){ best = set.slice(); bestPts = total; }
+      return;
+    }
+    if (set.length === 5) return;
+    for (let i = start; i < mine.length; i++){ set.push(mine[i]); go(i + 1, set, total + vals[i]); set.pop(); }
+  })(0, [], 0);
+  if (!best){ $("tradeMsg").innerHTML = `<span class="pos-bad">No package of up to 5 of your picks gets that done.</span>`; return; }
+  S.sel.send = new Set(best.map(a => a.id));
+  $("tradeMsg").textContent = "";
+  renderTrade();
 }
 
+// ---------- log ----------
+function logItem(k, me){
+  if (k.type === "trade"){
+    const mine = k.a === me || k.b === me;
+    return `<li class="trade ${mine?"me":""}"><span class="num">⇄</span><span><b>Trade:</b> ${teamLabel(k.a)} send ${k.aGives.join(" + ")} to ${teamLabel(k.b)} for ${k.bGives.join(" + ")}</span></li>`;
+  }
+  const p = pmap[k.r];
+  return `<li class="${k.team === me ? "me" : ""}"><span class="num">${k.pick}</span><span><b>${p.n}</b>, ${p.p}, ${p.s}<br><span class="tm"><span class="chip" style="background:${D.teams[k.team]?.color||"#777"}"></span>${teamLabel(k.team)}${k.via?` (via ${k.via})`:""} · board #${p.r}</span></span></li>`;
+}
+function renderLog(){
+  $("log").innerHTML = S.log.slice().reverse().map(k => logItem(k, S.me)).join("");
+}
+
+// ---------- grades ----------
 // value of a pick: board rank vs the slot it was taken at
 function pickGrade(pick, r){
   const d = Math.log(pick / r);       // >0: player ranked better than the slot (value)
   return d > 0.45 ? "A+" : d > 0.2 ? "A" : d > -0.05 ? "B+" : d > -0.3 ? "B" : d > -0.6 ? "C" : "D";
 }
 const GP = {"A+":4.3,"A":4,"B+":3.3,"B":3,"C":2,"D":1};
-function classGrade(mine){
+function classGrade(mine, tradeNet = 0){
   if (!mine.length) return "–";
   const w = mine.map(k => 1/Math.sqrt(k.pick));
-  const avg = mine.reduce((s,k,i) => s + GP[pickGrade(k.pick,k.r)]*w[i], 0) / w.reduce((a,b)=>a+b,0);
+  let avg = mine.reduce((s,k,i) => s + GP[pickGrade(k.pick,k.r)]*w[i], 0) / w.reduce((a,b)=>a+b,0);
+  avg += Math.max(-0.5, Math.min(0.5, tradeNet / 400));   // trades: points won or lost
   return avg >= 4.15 ? "A+" : avg >= 3.85 ? "A" : avg >= 3.5 ? "A-" : avg >= 3.15 ? "B+" : avg >= 2.85 ? "B" : avg >= 2.5 ? "B-" : avg >= 2.15 ? "C+" : avg >= 1.8 ? "C" : "D";
 }
 
-function showRecap(me, mine, full){
+function showRecap(me, mine, full, trades){
   $("setupView").hidden = true; $("draftView").hidden = true; $("recapView").hidden = false;
   $("recapTitle").textContent = `${teamLabel(me)} 2027 draft class`;
-  $("grade").textContent = classGrade(mine);
+  const net = Array.isArray(trades) ? trades.reduce((t, x) => t + x.net, 0) : (trades ? trades.net : 0);
+  const nTrades = Array.isArray(trades) ? trades.length : (trades ? trades.n : 0);
+  $("grade").textContent = classGrade(mine, net);
   $("recapRows").innerHTML = mine.map(k => { const p = pmap[k.r], g = pickGrade(k.pick, k.r);
     return `<tr><td class="num">R${k.round} #${k.pick}</td><td><b>${p.n}</b></td><td>${p.p}</td><td>${p.s}</td><td class="num">${p.r}</td><td><span class="g ${g[0]}">${g}</span></td></tr>`; }).join("")
     || `<tr><td colspan="6" class="foot">No picks in the rounds you drafted.</td></tr>`;
+  const sign = x => (x > 0 ? "+" : "") + x;
+  let th = "";
+  if (nTrades){
+    th = `<div class="eyebrow" style="margin-bottom:6px">Trades · net <span class="${net >= 0 ? "pos-good" : "pos-bad"}">${sign(net)} pts</span></div>`;
+    if (Array.isArray(trades)) th += `<ul style="margin:0;padding-left:18px">` + trades.map(x =>
+      `<li>With ${teamLabel(x.partner)}: sent ${x.sent.join(" + ")}, got ${x.got.join(" + ")} <span class="num ${x.net >= 0 ? "pos-good" : "pos-bad"}">(${sign(x.net)} pts)</span></li>`).join("") + `</ul>`;
+    else th += `<div class="foot">${nTrades} trade${nTrades > 1 ? "s" : ""} made.</div>`;
+  }
+  $("recapTrades").innerHTML = th;
   $("fullWrap").hidden = !full;
-  if (full) $("fullLog").innerHTML = full.map(k => logItem(k, k.team === me)).join("");
-  const code = me + "." + mine.map(k => k.pick + "-" + k.r).join(".");
+  if (full) $("fullLog").innerHTML = full.map(k => logItem(k, me)).join("");
+  const code = me + "." + mine.map(k => k.pick + "-" + k.r).join(".") + (nTrades ? `~${nTrades}_${net}` : "");
+  $("copied").textContent = "";
   $("copy").onclick = async () => {
     const url = location.origin + location.pathname + "#c=" + code;
     try { await navigator.clipboard.writeText(url); $("copied").textContent = "Link copied"; }
@@ -265,16 +478,23 @@ function showRecap(me, mine, full){
 
 function finish(){
   clearTimeout(timer);
+  $("tradePanel").hidden = true; $("offer").hidden = true;
   const mine = S.picks.filter(k => k.team === S.me);
-  showRecap(S.me, mine, S.picks);
+  showRecap(S.me, mine, S.log, S.trades);
 }
 
 function start(){
   const me = $("team").value, rounds = +$("rounds").value;
-  S = {me, chaos: +$("chaos").value, speed: +$("speed").value, paused: false,
-       order: D.order.filter(o => o.round <= rounds), i: 0, gone: new Set(), picks: [], byTeam: {}};
+  const all = D.order.map(o => ({y: 2027, id: "p" + o.pick, pick: o.pick, round: o.round, team: o.team, via: o.via, orig: o.via || o.team}));
+  const fut = [];
+  for (const t of Object.keys(D.teams)) for (let r = 1; r <= 3; r++) fut.push({y: 2028, id: `f${r}${t}`, round: r, team: t, via: null, orig: t});
+  S = {me, chaos: +$("chaos").value, speed: +$("speed").value, cpuTrades: $("cputrades").value === "1", paused: false, tradeOpen: false,
+       all, order: all.filter(o => o.round <= rounds), assets: [...all, ...fut], i: 0, gone: new Set(), picks: [], log: [], trades: [],
+       byTeam: {}, target: {}, offered: new Set(), offer: null, sel: {send: new Set(), get: new Set()},
+       mood: Object.fromEntries(Object.keys(D.teams).map(t => [t, -0.02 + Math.random() * 0.08]))};
   posFilter = "ALL"; $("q").value = ""; renderFilters();
   $("setupView").hidden = true; $("recapView").hidden = true; $("draftView").hidden = false;
+  $("tradePanel").hidden = true; $("offer").hidden = true;
   $("pause").textContent = "Pause"; $("log").innerHTML = "";
   clearHash();
   step();
@@ -299,12 +519,22 @@ $("auto").onclick = () => { const s = S.order[S.i]; if (s && s.team === S.me) ma
 $("q").oninput = renderAvail;
 $("posFilters").onclick = e => { const b = e.target.closest(".pos"); if (!b) return; posFilter = b.dataset.g; renderFilters(); renderAvail(); };
 $("avail").onclick = e => { const b = e.target.closest(".draft"); if (b) makePick(pmap[+b.dataset.r]); };
+$("tradeBtn").onclick = () => $("tradePanel").hidden ? openTrade() : closeTrade();
+$("closeTrade").onclick = closeTrade;
+$("partner").onchange = () => { S.sel.get = new Set(); $("tradeMsg").textContent = ""; renderTrade(); };
+$("tradePanel").onclick = e => { const b = e.target.closest(".chipbtn"); if (!b) return;
+  const set = S.sel[b.dataset.w]; set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id); $("tradeMsg").textContent = ""; renderTrade(); };
+$("propose").onclick = propose;
+$("whatTake").onclick = whatWouldItTake;
+$("offerYes").onclick = () => { const o = S.offer, slot = S.order[S.i]; if (!o) return;
+  doTrade(S.me, o.team, [slot], o.pkg); S.target[o.team] = o.player.r; S.offer = null; $("offer").hidden = true; renderLog(); step(); };
+$("offerNo").onclick = () => { S.offer = null; $("offer").hidden = true; };
 
-// shared result: #c=CLE.18-5.21-30
-const m = location.hash.match(/^#c=([A-Z]{2,3})((?:\.\d+-\d+)*)$/);
+// shared result: #c=CLE.18-5.21-30~2_35  (picks, then number of trades and net trade points)
+const m = location.hash.match(/^#c=([A-Z]{2,3})((?:\.\d+-\d+)*)(?:~(\d+)_(-?\d+))?$/);
 if (m && D.teams[m[1]]){
   const mine = m[2].split(".").filter(Boolean).map(x => { const [pick, r] = x.split("-").map(Number); return {pick, r, round: D.order[pick-1]?.round ?? "?"}; }).filter(k => pmap[k.r]);
-  showRecap(m[1], mine, null);
+  showRecap(m[1], mine, null, m[3] ? {n: +m[3], net: +m[4]} : null);
 }
 </script>
 </body>
