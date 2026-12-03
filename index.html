@@ -18,6 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://brownsnfldraftmodel.com/og-image.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Browns NFL Draft Model","url":"https://brownsnfldraftmodel.com/","logo":"https://brownsnfldraftmodel.com/logo.png"}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,6 +127,16 @@ code{font:13px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:
 .risk.h{background:var(--accent-soft);color:var(--bad)}.risk.m{background:var(--sunk);color:var(--warn)}.risk.l{background:var(--sunk);color:var(--good)}
 .foot{font-size:12.5px;color:var(--muted)}
 .public .pv{display:none}
+/* phones: tighter cells, names on one line, player column stays put while the table scrolls sideways */
+@media (max-width:600px){
+  .wrap{padding-block:18px 48px;gap:18px}
+  th,td{padding:6px 7px}
+  table{min-width:560px}
+  .player b{white-space:nowrap}
+  #targetTable td:nth-child(2),#boardTable td:nth-child(2){position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--line)}
+  #targetTable th:nth-child(2),#boardTable th:nth-child(2){left:0;z-index:2;box-shadow:1px 0 0 var(--line)}
+  tbody tr:hover td:nth-child(2){background:var(--sunk)}
+}
 .ras{font:600 12px/1 var(--mono);padding:4px 6px;border-radius:4px;background:var(--sunk);display:inline-block;min-width:38px;text-align:center}
 .ras.hi{color:var(--good)}.ras.lo{color:var(--bad)}.ras.na{color:var(--muted);font-weight:400}
 .bandrow{display:grid;grid-template-columns:120px 1fr 60px;gap:10px;align-items:center}
