@@ -119,6 +119,13 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
 .tab[aria-selected=true]{background:var(--fg);color:var(--bg)}
 .tab .num{font-size:11.5px}
 .log .empty{display:block;color:var(--muted);font-size:13.5px;padding:8px 0;border:0}
+.log li.slot .num{font-weight:700}
+.log li.slot.next{background:var(--accent-soft);margin:0 -8px;padding:5px 8px}
+.log li.slot.gone{color:var(--muted)}
+.log li.slot.gone .num{text-decoration:line-through}
+.log .sub{display:block;color:var(--muted);font:600 11px/1.6 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:10px 0 2px;border:0}
+.counter{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn.sm{padding:5px 10px;font-size:13px}
 </style>
 </head>
 <body>
@@ -156,7 +163,7 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
     </div>
     <div class="card offer row" id="offer" hidden style="justify-content:space-between">
       <div><div class="eyebrow">Trade offer</div><div id="offerText"></div></div>
-      <div class="row"><button class="btn" id="offerYes">Accept</button><button class="btn ghost" id="offerNo">Decline</button></div>
+      <div class="row"><button class="btn" id="offerYes">Accept</button><button class="btn ghost" id="offerCounter" title="Ask them to add more">Counter</button><button class="btn ghost" id="offerNo">Decline</button></div>
     </div>
     <div class="card" id="tradePanel" hidden style="display:grid;gap:14px">
       <div class="row" style="justify-content:space-between"><h2>Make a trade</h2><label class="row" style="font-size:13px;color:var(--muted)">Trade partner <select id="partner"></select></label></div>
@@ -180,6 +187,7 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
           <div class="tabs" role="tablist" aria-label="Which picks to show">
             <button class="tab" role="tab" id="tabRecent" data-v="recent" aria-selected="true">Recent picks</button>
             <button class="tab" role="tab" id="tabMine" data-v="mine" aria-selected="false">My picks <span class="num" id="mineCount"></span></button>
+            <button class="tab" role="tab" id="tabSlots" data-v="slots" aria-selected="false">Browns pick #s</button>
           </div></div>
         <div class="scroll" id="logScroll"><ol id="log"></ol></div>
       </div>
@@ -255,6 +263,7 @@ function doTrade(a, b, aGives, bGives){
                  net: Math.round(sumPts(bGives) - sumPts(aGives)), at: S.i};
   aGives.forEach(x => setOwner(x, b));
   bGives.forEach(x => setOwner(x, a));
+  [...aGives, ...bGives].forEach(x => { if (x.team === S.me) S.everMine.add(x.id); });
   S.log.push(entry);
   const first = list => Math.min(...list.filter(x => x.y === 2027).map(x => x.pick), 999);
   const mineGot = a === S.me ? bGives : aGives, mineSent = a === S.me ? aGives : bGives;
@@ -395,8 +404,7 @@ function step(){
       const o = Math.random() < 0.45 ? findTradeUp(slot, 0.04 + Math.random() * 0.08) : null;
       if (o){
         S.offer = o;
-        $("offerText").innerHTML = `<b>${teamLabel(o.team)}</b> want to move up to #${slot.pick}. They offer <b>${o.pkg.map(label).join(" + ")}</b> `
-          + `<span class="num">(${Math.round(sumPts(o.pkg))} pts for your ${Math.round(pickPts(slot.pick))})</span>. They're eyeing a ${GL[o.player.g]}.`;
+        renderOffer();
         $("offer").hidden = false;
       }
     }
@@ -450,6 +458,42 @@ function renderAvail(){
   $("myNeeds").innerHTML = `<span class="eyebrow" style="background:none;padding:0">${D.teams[S.me].nick} needs:</span>` + needsHtml(S.me, S.byTeam[S.me]);
 }
 
+// ---------- a CPU team's offer for your pick, and your counter ----------
+function renderOffer(note = ""){
+  const o = S.offer, slot = S.order[S.i];
+  $("offerText").innerHTML = (note ? note + " " : "") + `<b>${teamLabel(o.team)}</b> want to move up to #${slot.pick}. They offer <b>${o.pkg.map(label).join(" + ")}</b> `
+    + `<span class="num">(${Math.round(sumPts(o.pkg))} pts for your ${Math.round(pickPts(slot.pick))})</span>. They're eyeing a ${GL[o.player.g]}.`;
+  $("offerCounter").hidden = !!o.countered;
+  $("offerYes").hidden = false; $("offerNo").textContent = "Decline";
+}
+// One counter per offer: they either add to the package, hold at their final offer, or walk away.
+// How far they'll go: up to ~45% over your pick's value, more for a QB they need.
+function counterOffer(){
+  const o = S.offer, slot = S.order[S.i];
+  if (!o || o.countered) return;
+  o.countered = true;
+  const base = pickPts(slot.pick), now = sumPts(o.pkg);
+  const cap = base * (o.player.g === "QB" ? 1.6 : 1.45);
+  // keep their offer and add one more of their picks: the one that lands closest to what you'd ask for
+  const ask = Math.max(now, base) * (1.08 + Math.random() * 0.12);
+  const extra = tradable(o.team).filter(a => !o.pkg.includes(a) && now + pts(a) <= cap)
+    .sort((x, y) => Math.abs(now + pts(x) - ask) - Math.abs(now + pts(y) - ask))[0];
+  const pkg = extra ? [...o.pkg, extra] : null;
+  const better = !!pkg;
+  const r = Math.random();
+  if (better && r < 0.65){
+    const added = pkg.filter(a => !o.pkg.includes(a));
+    o.pkg = pkg;
+    renderOffer(`<span class="pos-good">Counter accepted:</span> they ${added.length ? "add " + added.map(label).join(" + ") : "improve the package"}.`);
+  } else if (r < (better ? 0.8 : 0.6)){
+    renderOffer(`<span class="pos-bad">They won't go higher.</span> Final offer:`);
+  } else {
+    S.offer = null;
+    $("offerText").innerHTML = `<span class="pos-bad">${teamLabel(o.team)} pass and stay put.</span> The pick is yours.`;
+    $("offerYes").hidden = true; $("offerCounter").hidden = true; $("offerNo").textContent = "OK";
+  }
+}
+
 // ---------- trade window ----------
 function openTrade(){
   S.tradeOpen = true; clearTimeout(timer);
@@ -489,12 +533,59 @@ function renderTrade(){
 function propose(){
   const t = $("partner").value, send = selAssets("send"), get = selAssets("get");
   if (!send.length || !get.length){ $("tradeMsg").textContent = "Pick at least one pick on each side."; return; }
-  if (!cpuAccepts(t, send, get)){ $("tradeMsg").innerHTML = `<span class="pos-bad">${D.teams[t].nick} said no.</span> Try "What would it take?"`; return; }
+  if (!cpuAccepts(t, send, get)){
+    const c = cpuCounter(t, send, get);
+    S.counter = c ? {t, send: c.send, get: c.get} : null;
+    $("tradeMsg").innerHTML = `<span class="pos-bad">${D.teams[t].nick} said no.</span> `
+      + (c ? `<span class="counter">Their counter: ${c.text} <button class="btn sm" id="takeCounter">Accept counter</button></span>`
+           : `They have no counter. Try "What would it take?"`);
+    return;
+  }
+  finishTrade(t, send, get);
+}
+function finishTrade(t, send, get){
+  S.counter = null;
   doTrade(S.me, t, send, get);
   renderLog();
   $("tradeMsg").innerHTML = `<span class="pos-good">Trade done.</span>`;
   S.sel = {send: new Set(), get: new Set()};
   renderTrade();
+}
+// The partner's counter to a proposal it turned down. First choice: your offer plus the cheapest 1-2 more of your
+// picks that clear its price. If adding picks can't get there, it drops its least valuable pick from your ask
+// (when you asked for more than one) and checks again.
+function cpuCounter(t, send, get){
+  const addOn = (send, get) => {
+    const need = sumPts(get) * (1 + premium(t, get)), have = sumPts(send);
+    const rest = tradable(S.me).filter(a => !send.includes(a));
+    let best = null;
+    for (let i = 0; i < rest.length; i++){
+      const one = have + pts(rest[i]);
+      if (one >= need && (!best || one < best.total)) best = {add: [rest[i]], total: one};
+      for (let j = i + 1; j < rest.length; j++){
+        const two = one + pts(rest[j]);
+        if (two >= need && (!best || two < best.total - 15)) best = {add: [rest[i], rest[j]], total: two};
+      }
+    }
+    return best;
+  };
+  const a = addOn(send, get);
+  if (a) return {send: [...send, ...a.add], get, text: `add <b>${a.add.map(label).join(" + ")}</b> and it's a deal.`};
+  if (get.length > 1){
+    const drop = get.slice().sort((x, y) => pts(x) - pts(y))[0];
+    const smaller = get.filter(x => x !== drop);
+    if (cpuAccepts(t, send, smaller)) return {send, get: smaller, text: `they keep <b>${label(drop)}</b>; the rest is a deal.`};
+    const b = addOn(send, smaller);
+    if (b) return {send: [...send, ...b.add], get: smaller, text: `they keep <b>${label(drop)}</b>, and you add <b>${b.add.map(label).join(" + ")}</b>.`};
+  }
+  return null;
+}
+function acceptCounter(){
+  const c = S.counter;
+  if (!c || c.t !== $("partner").value) return;
+  const ok = [...c.send].every(a => tradable(S.me).includes(a)) && c.get.every(a => tradable(c.t).includes(a));
+  if (!ok || !cpuAccepts(c.t, c.send, c.get)){ S.counter = null; $("tradeMsg").textContent = "That counter is off the table now."; return; }
+  finishTrade(c.t, c.send, c.get);
 }
 // cheapest package of up to 5 of your picks that the partner would take for what you've selected
 function whatWouldItTake(){
@@ -529,14 +620,36 @@ function logItem(k, me){
   const p = pmap[k.r];
   return `<li class="${k.team === me ? "me" : ""}"><span class="num">${k.pick}</span><span><b>${p.n}</b>, ${p.p}, ${p.s}<br><span class="tm"><span class="chip" style="background:${D.teams[k.team]?.color||"#777"}"></span>${teamLabel(k.team)}${k.via?` (via ${k.via})`:""} · board #${p.r}</span></span></li>`;
 }
-let logView = "recent";   // "recent": every pick, newest first; "mine": the picks (and trades) you made, in draft order
+// "Browns pick #s" tab: every pick the Browns hold (or held) in this draft, what happened to it, and their 2028 picks
+function slotsHtml(){
+  const nick = D.teams[S.me].nick;
+  const mine2027 = S.all.filter(a => a.round <= S.rounds && S.everMine.has(a.id)).sort((x, y) => x.pick - y.pick);
+  const rows = mine2027.map(a => {
+    const via = a.orig !== S.me ? ` <span class="tm">via ${a.orig}</span>` : "";
+    let what, cls = "";
+    if (a.team !== S.me){ what = `Traded to ${teamLabel(a.team)}`; cls = "gone"; }
+    else if (a.pick - 1 < S.i){ const k = S.picks.find(x => x.pick === a.pick), p = k && pmap[k.r]; what = p ? `<b>${p.n}</b>, ${p.p}, ${p.s}` : "Used"; }
+    else if (a.pick - 1 === S.i){ what = `<b>On the clock</b>`; cls = "next"; }
+    else { const n = a.pick - 1 - S.i; what = `Up in ${n} pick${n > 1 ? "s" : ""}`; }
+    return `<li class="slot ${cls}"><span class="num">#${a.pick}</span><span>Round ${a.round}${via}<br><span class="tm">${what}</span></span></li>`;
+  });
+  const fut = S.assets.filter(a => a.y === 2028 && S.everMine.has(a.id)).sort((x, y) => x.round - y.round).map(a =>
+    `<li class="slot ${a.team !== S.me ? "gone" : ""}"><span class="num">R${a.round}</span><span>2028 Round ${a.round}${a.orig !== S.me ? ` <span class="tm">via ${a.orig}</span>` : ""}<br><span class="tm">${a.team !== S.me ? `Traded to ${teamLabel(a.team)}` : "Yours (tradable)"}</span></span></li>`);
+  const left = mine2027.filter(a => a.team === S.me && a.pick - 1 >= S.i).length;
+  return `<li class="sub">${nick} 2027 picks · ${left} left</li>` + (rows.join("") || `<li class="empty">No 2027 picks in these rounds.</li>`)
+    + (fut.length ? `<li class="sub">2028 picks</li>` + fut.join("") : "");
+}
+let logView = "recent";   // "recent": every pick, newest first; "mine": the picks (and trades) you made, in draft order; "slots": Browns pick numbers
 function renderLog(){
   const mine = S.log.filter(k => k.type === "pick" ? k.team === S.me : (k.a === S.me || k.b === S.me));
   const nMine = mine.filter(k => k.type === "pick").length;
   $("mineCount").textContent = nMine ? `(${nMine})` : "";
   $("tabRecent").setAttribute("aria-selected", logView === "recent");
   $("tabMine").setAttribute("aria-selected", logView === "mine");
-  if (logView === "mine"){
+  $("tabSlots").setAttribute("aria-selected", logView === "slots");
+  if (logView === "slots"){
+    $("log").innerHTML = slotsHtml();
+  } else if (logView === "mine"){
     $("log").innerHTML = mine.map(k => logItem(k, S.me)).join("")
       || `<li class="empty">You haven't made a pick yet. Your picks will show here.</li>`;
   } else {
@@ -628,6 +741,7 @@ function start(){
        all, order: all.filter(o => o.round <= rounds), assets: [...all, ...fut], i: 0, gone: new Set(), picks: [], log: [], trades: [],
        byTeam: {}, target: {}, offered: new Set(), offer: null, sel: {send: new Set(), get: new Set()},
        mood: Object.fromEntries(Object.keys(D.teams).map(t => [t, -0.02 + Math.random() * 0.08]))};
+  S.everMine = new Set(S.assets.filter(a => a.team === me).map(a => a.id));   // for the "Browns pick #s" tab
   posFilter = "ALL"; $("q").value = ""; renderFilters();
   $("setupView").hidden = true; $("recapView").hidden = true; $("draftView").hidden = false; $("fanbar").hidden = true;
   $("tradePanel").hidden = true; $("offer").hidden = true;
@@ -663,13 +777,15 @@ $("avail").onclick = e => { const b = e.target.closest(".draft"); if (b) makePic
 $("tradeBtn").onclick = () => $("tradePanel").hidden ? openTrade() : closeTrade();
 $("closeTrade").onclick = closeTrade;
 $("partner").onchange = () => { S.sel.get = new Set(); $("tradeMsg").textContent = ""; renderTrade(); };
-$("tradePanel").onclick = e => { const b = e.target.closest(".chipbtn"); if (!b) return;
+$("tradePanel").onclick = e => { if (e.target.closest("#takeCounter")) return acceptCounter();
+  const b = e.target.closest(".chipbtn"); if (!b) return;
   const set = S.sel[b.dataset.w]; set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id); $("tradeMsg").textContent = ""; renderTrade(); };
 $("propose").onclick = propose;
 $("whatTake").onclick = whatWouldItTake;
 $("offerYes").onclick = () => { const o = S.offer, slot = S.order[S.i]; if (!o) return;
   doTrade(S.me, o.team, [slot], o.pkg); S.target[o.team] = o.player.r; S.offer = null; $("offer").hidden = true; renderLog(); step(); };
 $("offerNo").onclick = () => { S.offer = null; $("offer").hidden = true; };
+$("offerCounter").onclick = counterOffer;
 
 // shared result: #c=CLE.18-5.21-30~2_35  (picks, then number of trades and net trade points)
 const m = location.hash.match(/^#c=([A-Z]{2,3})((?:\.\d+-\d+)*)(?:~(\d+)_(-?\d+))?$/);
