@@ -138,7 +138,8 @@ function renderMock(){
   const B = ST.browns || {byPick: {}, top: []}, T = ST.teams.CLE;
   const used = new Set(), rows = [];
   for (const o of D.order.filter(o => o.team === "CLE")){
-    const P = B.byPick[o.pick];
+    // results are kept by slot (round + original owner), so they follow the pick as its number moves
+    const P = B.bySlot ? B.bySlot[`${o.round}-${o.via || o.team}`] : B.byPick[o.pick];
     const opts = P ? byCount(P.top) : [];
     const i = opts.findIndex(([r]) => !used.has(r));
     const head = `<td class="num">R${o.round} #${o.pick}${o.via ? `<br><span class="muted" style="font-size:11px">via ${o.via}</span>` : ""}</td>`;
