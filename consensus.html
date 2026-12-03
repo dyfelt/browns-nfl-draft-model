@@ -58,6 +58,8 @@ select{font:inherit;color:inherit;background:var(--surface);border:1px solid var
 .stat b{display:block;font:800 34px/1 var(--display)}
 .grid{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
 @media (max-width:880px){.grid{grid-template-columns:1fr}}
+.grid.duo{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:520px){.grid.duo{grid-template-columns:1fr}}
 table{width:100%;border-collapse:collapse}
 th{font:500 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}
@@ -112,7 +114,7 @@ tr.cle td{background:var(--accent-soft)}
       <section class="card">
         <h2>Fans vs the big board</h2>
         <p class="foot" style="margin:6px 0 10px">Average fan draft slot compared with the 46-board consensus rank (players taken at least 3 times).</p>
-        <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+        <div class="grid duo">
           <div><div class="eyebrow up" style="margin-bottom:6px">Fans like more</div><table><tbody id="risers"></tbody></table></div>
           <div><div class="eyebrow down" style="margin-bottom:6px">Fans like less</div><table><tbody id="fallers"></tbody></table></div>
         </div>
