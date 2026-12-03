@@ -103,7 +103,7 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
 <body>
 <div class="wrap">
   <header style="display:grid;gap:8px">
-    <div class="eyebrow">Browns NFL Draft Model · <a href="./">Browns board</a></div>
+    <div class="eyebrow">Browns NFL Draft Model · <a href="./">Browns board</a> · <a href="consensus.html">Fan consensus</a></div>
     <h1>2027 Mock Draft <span>Simulator</span></h1>
     <p class="lede">You pick for your team. The other teams pick on their own, by player value from a 10-board consensus big board and by their roster needs, with some randomness so no two drafts go the same way.</p>
   </header>
@@ -168,11 +168,12 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
       <table class="recap"><thead><tr><th>Pick</th><th>Player</th><th>Pos</th><th>School</th><th>Board rank</th><th>Value</th></tr></thead><tbody id="recapRows"></tbody></table>
       <div id="recapTrades"></div>
       <div class="row"><button class="btn" id="copy">Copy share link</button><button class="btn ghost" id="again">Draft again</button><span class="eyebrow" id="copied"></span></div>
+      <div class="foot" id="saved"></div>
     </div>
     <div class="card log" id="fullWrap"><h2 style="margin-bottom:8px">Full draft</h2><div class="scroll"><ol id="fullLog"></ol></div></div>
   </section>
 
-  <p class="foot">Player ranks are an average of 10 public draft analysts' big boards (players a board leaves out are counted just past the end of that board). The draft order comes from current 2026 records and updates daily. Known 2027 pick trades are applied for the Browns only; other teams' real trades and compensatory picks are not included. Team needs are a model estimate from 2025–26 positional performance and starters' contracts and ages. Board updated <span id="upd"></span>.</p>
+  <p class="foot">Player ranks are an average of 10 public draft analysts' big boards (players a board leaves out are counted just past the end of that board). The draft order comes from current 2026 records and updates daily. Known 2027 pick trades are applied for the Browns only; other teams' real trades and compensatory picks are not included. Team needs are a model estimate from 2025–26 positional performance and starters' contracts and ages. Board updated <span id="upd"></span>. Finished mock drafts are saved anonymously (the team, settings and the picks you made; no names, emails or IP addresses) to build the <a href="consensus.html">fan consensus</a>.</p>
 </div>
 
 <script>
@@ -182,6 +183,7 @@ function clearHash(){ try { history.replaceState(null, "", location.pathname); }
 const GL = {QB:"QB",RB:"RB",WR:"WR",TE:"TE",OT:"OT",IOL:"IOL",EDGE:"EDGE",DL:"DL",LB:"LB",CB:"CB",S:"S"};
 const pmap = Object.fromEntries(D.players.map(p => [p.r, p]));
 let S = null, timer = null, posFilter = "ALL";
+const STATS_URL = "https://browns-mock-stats.browns-draft-model.workers.dev";
 
 function teamLabel(t){ const x = D.teams[t]; return x ? x.name : t; }
 function teamOpts(){
@@ -227,7 +229,9 @@ function doTrade(a, b, aGives, bGives){
   aGives.forEach(x => setOwner(x, b));
   bGives.forEach(x => setOwner(x, a));
   S.log.push(entry);
-  if (a === S.me || b === S.me) S.trades.push({...entry, net: a === S.me ? entry.net : -entry.net, partner: a === S.me ? b : a,
+  const first = list => Math.min(...list.filter(x => x.y === 2027).map(x => x.pick), 999);
+  const mineGot = a === S.me ? bGives : aGives, mineSent = a === S.me ? aGives : bGives;
+  if (a === S.me || b === S.me) S.trades.push({...entry, dir: first(mineGot) < first(mineSent) ? "up" : "down", net: a === S.me ? entry.net : -entry.net, partner: a === S.me ? b : a,
                                                sent: a === S.me ? entry.aGives : entry.bGives, got: a === S.me ? entry.bGives : entry.aGives});
 }
 
@@ -282,10 +286,10 @@ function findTradeUp(slot, overpay){
   return null;
 }
 
-function makePick(p){
+function makePick(p, auto = false){
   const slot = S.order[S.i];
   S.gone.add(p.r);
-  const k = {type: "pick", pick: slot.pick, round: slot.round, team: slot.team, via: slot.via, r: p.r};
+  const k = {type: "pick", pick: slot.pick, round: slot.round, team: slot.team, via: slot.via, r: p.r, auto: slot.team === S.me && auto};
   S.picks.push(k); S.log.push(k);
   (S.byTeam[slot.team] ||= {})[p.g] = ((S.byTeam[slot.team] || {})[p.g] || 0) + 1;
   S.i++;
@@ -481,6 +485,30 @@ function finish(){
   $("tradePanel").hidden = true; $("offer").hidden = true;
   const mine = S.picks.filter(k => k.team === S.me);
   showRecap(S.me, mine, S.log, S.trades);
+  submitDraft(mine);
+}
+
+// anonymous id for this browser (caps repeat submits; no personal data)
+function clientId(){
+  try {
+    let id = localStorage.getItem("bdm_cid");
+    if (!id){ id = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("bdm_cid", id); }
+    return id;
+  } catch { return [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join(""); }
+}
+async function submitDraft(mine){
+  $("saved").textContent = "";
+  if (!mine.length || S.submitted) return;
+  S.submitted = true;
+  if (mine.every(k => k.auto)){ $("saved").textContent = "All picks were auto-picked, so this draft isn't counted in the fan consensus."; return; }
+  const body = {v: 1, cid: clientId(), team: S.me, rounds: S.rounds, board: D.updated, chaos: S.chaos, cpuTrades: S.cpuTrades,
+    grade: $("grade").textContent, picks: mine.map(k => ({pick: k.pick, round: k.round, r: k.r, n: pmap[k.r].n, auto: !!k.auto})),
+    trades: S.trades.map(t => ({sent: t.sent, got: t.got, net: t.net, dir: t.dir}))};
+  try {
+    const r = await fetch(STATS_URL + "/submit", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json();
+    $("saved").innerHTML = j.counted ? `Added to the <a href="consensus.html">fan consensus</a>.` : "";
+  } catch { /* offline or blocked: the draft still works, it just isn't counted */ }
 }
 
 function start(){
@@ -488,7 +516,7 @@ function start(){
   const all = D.order.map(o => ({y: 2027, id: "p" + o.pick, pick: o.pick, round: o.round, team: o.team, via: o.via, orig: o.via || o.team}));
   const fut = [];
   for (const t of Object.keys(D.teams)) for (let r = 1; r <= 3; r++) fut.push({y: 2028, id: `f${r}${t}`, round: r, team: t, via: null, orig: t});
-  S = {me, chaos: +$("chaos").value, speed: +$("speed").value, cpuTrades: $("cputrades").value === "1", paused: false, tradeOpen: false,
+  S = {me, rounds, submitted: false, chaos: +$("chaos").value, speed: +$("speed").value, cpuTrades: $("cputrades").value === "1", paused: false, tradeOpen: false,
        all, order: all.filter(o => o.round <= rounds), assets: [...all, ...fut], i: 0, gone: new Set(), picks: [], log: [], trades: [],
        byTeam: {}, target: {}, offered: new Set(), offer: null, sel: {send: new Set(), get: new Set()},
        mood: Object.fromEntries(Object.keys(D.teams).map(t => [t, -0.02 + Math.random() * 0.08]))};
@@ -515,7 +543,7 @@ $("start").onclick = start;
 $("restart").onclick = toSetup;
 $("again").onclick = toSetup;
 $("pause").onclick = () => { S.paused = !S.paused; $("pause").textContent = S.paused ? "Resume" : "Pause"; step(); };
-$("auto").onclick = () => { const s = S.order[S.i]; if (s && s.team === S.me) makePick(cpuChoose(S.me, s.pick)); };
+$("auto").onclick = () => { const s = S.order[S.i]; if (s && s.team === S.me) makePick(cpuChoose(S.me, s.pick), true); };
 $("q").oninput = renderAvail;
 $("posFilters").onclick = e => { const b = e.target.closest(".pos"); if (!b) return; posFilter = b.dataset.g; renderFilters(); renderAvail(); };
 $("avail").onclick = e => { const b = e.target.closest(".draft"); if (b) makePick(pmap[+b.dataset.r]); };
