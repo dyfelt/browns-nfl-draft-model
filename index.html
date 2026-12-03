@@ -45,6 +45,12 @@ h2{font:700 24px/1.1 var(--display);margin:0;letter-spacing:.02em;color:var(--br
 h3{font:700 18px/1.2 var(--display);margin:0;letter-spacing:.02em}
 .lede{color:var(--muted);max-width:68ch;margin:0}
 .num{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:13px}
+.promo{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.promo a{display:grid;gap:3px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:12px 14px;color:var(--fg);text-decoration:none}
+.promo a:hover{border-color:var(--accent)}
+.promo b{font:700 20px/1.1 var(--display);letter-spacing:.02em;color:var(--brown)}
+.promo b::after{content:" →";color:var(--accent)}
+.promo span:last-child{color:var(--muted);font-size:13.5px}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 nav.tabs a{font:700 16px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
 nav.tabs a[aria-current="page"]{color:var(--fg);border-color:var(--accent)}
@@ -126,13 +132,19 @@ code{font:13px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:
     <p class="lede">Unofficial model. Consensus prospect value, adjusted for Cleveland's positional needs and Andrew Berry's drafting history, with the odds each player is still there when the Browns pick.</p>
   </header>
 
+  <div class="promo">
+    <a href="https://brownsnfldraftmodel.com/mock.html"><span class="eyebrow">Play</span><b>Mock draft simulator</b><span>Draft for the Browns or any team, make trades, get a class grade.</span></a>
+    <a href="https://brownsnfldraftmodel.com/consensus.html"><span class="eyebrow">Live</span><b>Fan consensus mock</b><span>Who fans take at every pick, from every mock finished on the site.</span></a>
+  </div>
+
   <nav class="tabs" aria-label="Views">
     <a href="#targets">Pick targets</a>
     <a href="#board">Full board</a>
     <a href="#needs">Team needs</a>
     <a href="#berry">Berry profile</a>
     <a href="#method">Method</a>
-    <a href="https://brownsnfldraftmodel.com/mock.html" style="margin-left:auto;color:var(--accent)">Mock draft simulator →</a>
+    <a href="https://brownsnfldraftmodel.com/mock.html" style="margin-left:auto;color:var(--accent)">Mock draft →</a>
+    <a href="https://brownsnfldraftmodel.com/consensus.html" style="color:var(--accent)">Fan consensus →</a>
   </nav>
 
   <section data-view="targets">
