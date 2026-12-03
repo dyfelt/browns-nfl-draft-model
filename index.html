@@ -51,6 +51,7 @@ h3{font:700 18px/1.2 var(--display);margin:0;letter-spacing:.02em}
 .promo b{font:700 20px/1.1 var(--display);letter-spacing:.02em;color:var(--brown)}
 .promo b::after{content:" →";color:var(--accent)}
 .promo span:last-child{color:var(--muted);font-size:13.5px}
+@media (max-width:700px){nav.tabs a[href^="https"]{display:none}}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 nav.tabs a{font:700 16px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
 nav.tabs a[aria-current="page"]{color:var(--fg);border-color:var(--accent)}
