@@ -150,7 +150,7 @@ function renderTeam(){
   $("teamMeta").innerHTML = `${T.drafts} mock draft${T.drafts === 1 ? "" : "s"}${tr}`;
   const rounds = Object.keys(T.rounds).map(Number).sort((a, b) => a - b).filter(r => T.rounds[r].top.length);
   $("teamView").innerHTML = rounds.map(r => { const R = T.rounds[r];
-    return `<div class="rnd"><h3>Round ${r} <span class="num" style="font-weight:400">· ${R.drafts} drafts</span></h3><table><tbody>`
+    return `<div class="rnd"><h3>Round ${r} <span class="num" style="font-weight:400">· ${R.drafts} draft${R.drafts === 1 ? "" : "s"}</span></h3><table><tbody>`
       + R.top.slice(0, 5).filter(([x]) => pmap[x]).map(([x, c]) => `<tr><td>${player(pmap[x])}</td><td style="width:130px">${pctCell(c, R.drafts)}</td></tr>`).join("")
       + `</tbody></table></div>`; }).join("") || `<div class="empty">No picks yet.</div>`;
 }
