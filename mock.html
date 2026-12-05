@@ -55,6 +55,10 @@ td.num{white-space:nowrap}
 button,select,input{font:inherit;color:inherit}
 .btn{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:700 16px/1 var(--display);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
 .btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.imgsheet{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:50;display:grid;grid-template-columns:minmax(0,520px);place-content:center;padding:16px;overflow:auto}
+.imgbox{background:var(--surface);border-radius:10px;padding:12px;min-width:0;display:grid;gap:10px;text-align:center}
+.imgbox img{width:100%;max-width:100%;height:auto;border-radius:6px;-webkit-touch-callout:default}
+.imgbox p{margin:0;font-size:14px}
 .btn:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 select,input[type=search]{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
@@ -222,7 +226,7 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
       </div>
       <table class="recap"><thead><tr><th>Pick</th><th>Player</th><th>Pos</th><th>School</th><th>Board rank</th><th>Value</th></tr></thead><tbody id="recapRows"></tbody></table>
       <div id="recapTrades"></div>
-      <div class="row"><button class="btn ghost" id="copy">Copy share link</button><button class="btn ghost" id="pdf">Download PDF</button><a class="btn" href="consensus.html" style="text-decoration:none">See fan consensus →</a><button class="btn ghost" id="again">Draft again</button><span class="eyebrow" id="copied"></span></div>
+      <div class="row"><button class="btn ghost" id="copy">Copy share link</button><button class="btn ghost" id="img">Save image</button><button class="btn ghost" id="pdf">Download PDF</button><a class="btn" href="consensus.html" style="text-decoration:none">See fan consensus →</a><button class="btn ghost" id="again">Draft again</button><span class="eyebrow" id="copied"></span></div>
       <div class="foot" id="saved"></div>
     </div>
     <div class="card log" id="fullWrap"><h2 style="margin-bottom:8px">Full draft</h2><div class="scroll"><ol id="fullLog"></ol></div></div>
@@ -767,6 +771,8 @@ function classGrade(mine, tradeNet = 0){
   return avg >= 4.15 ? "A+" : avg >= 3.85 ? "A" : avg >= 3.5 ? "A-" : avg >= 3.15 ? "B+" : avg >= 2.85 ? "B" : avg >= 2.5 ? "B-" : avg >= 2.15 ? "C+" : avg >= 1.8 ? "C" : "D";
 }
 
+const b64url = t => btoa(unescape(encodeURIComponent(t))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = t => decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/_/g, "/"))));
 function showRecap(me, mine, full, trades){
   $("setupView").hidden = true; $("draftView").hidden = true; $("recapView").hidden = false;
   $("recapTitle").textContent = `${teamLabel(me)} 2027 draft class`;
@@ -775,6 +781,7 @@ function showRecap(me, mine, full, trades){
   $("grade").textContent = classGrade(mine, net);
   document.querySelector("#recapView thead th:nth-child(5)").textContent = mine.some(k => k.c) ? "Your rank" : "Board rank";
   LAST = {me, mine, full, trades, net, nTrades, grade: $("grade").textContent};
+  IMG = makeImage().catch(() => null);
   $("recapRows").innerHTML = mine.map(k => { const p = pmap[k.r], g = pickGrade(k.pick, k.c ?? k.r);
     return `<tr><td class="num">R${k.round} #${k.pick}</td><td><b>${p.n}</b></td><td>${posL(p)}</td><td>${p.s}</td><td class="num">${k.c ?? p.r}</td><td><span class="g ${g[0]}">${g}</span></td></tr>`; }).join("")
     || `<tr><td colspan="6" class="foot">No picks in the rounds you drafted.</td></tr>`;
@@ -789,7 +796,9 @@ function showRecap(me, mine, full, trades){
   $("recapTrades").innerHTML = th;
   $("fullWrap").hidden = !full;
   if (full) $("fullLog").innerHTML = full.map(k => logItem(k, me)).join("");
-  const code = me + "." + mine.map(k => k.pick + "-" + k.r + (k.c ? "-" + k.c : "")).join(".") + (nTrades ? `~${nTrades}_${net}` : "");
+  const deals = Array.isArray(trades) ? trades.map(x => [x.partner, x.sent, x.got, x.net]) : null;
+  const code = me + "." + mine.map(k => k.pick + "-" + k.r + (k.c ? "-" + k.c : "")).join(".") + (nTrades ? `~${nTrades}_${net}` : "")
+    + (deals && deals.length ? "~" + b64url(JSON.stringify(deals)) : "");
   $("copied").textContent = "";
   $("copy").onclick = async () => {
     const url = location.origin + location.pathname + "#c=" + code;
@@ -835,6 +844,11 @@ function pdfDoc(){
   };
   P.rect = (x, y, w, h, color) => { P.c += `${rgb(color)} rg ${x.toFixed(2)} ${Y(y + h)} ${w.toFixed(2)} ${h.toFixed(2)} re f\n`; };
   P.line = (x1, y1, x2, y2, color, wd = 0.6) => { P.c += `${rgb(color)} RG ${wd} w ${x1} ${Y(y1)} m ${x2} ${Y(y2)} l S\n`; };
+  P.rrect = (x, y, w, h, r, color) => { const k = 0.5523 * r, f = v => v.toFixed(2);
+    P.c += `${rgb(color)} rg ${f(x + r)} ${Y(y)} m ${f(x + w - r)} ${Y(y)} l ${f(x + w - r + k)} ${Y(y)} ${f(x + w)} ${Y(y + r - k)} ${f(x + w)} ${Y(y + r)} c `
+      + `${f(x + w)} ${Y(y + h - r)} l ${f(x + w)} ${Y(y + h - r + k)} ${f(x + w - r + k)} ${Y(y + h)} ${f(x + w - r)} ${Y(y + h)} c `
+      + `${f(x + r)} ${Y(y + h)} l ${f(x + r - k)} ${Y(y + h)} ${f(x)} ${Y(y + h - r + k)} ${f(x)} ${Y(y + h - r)} c `
+      + `${f(x)} ${Y(y + r)} l ${f(x)} ${Y(y + r - k)} ${f(x + r - k)} ${Y(y)} ${f(x + r)} ${Y(y)} c f\n`; };
   P.image = (x, y, w, h) => { P.c += `q ${w} 0 0 ${h} ${x} ${Y(y + h)} cm /Im1 Do Q\n`; };
   P.page = () => { if (P.c) P.pages.push(P.c); P.c = ""; };
   P.blob = (img, title) => {
@@ -862,93 +876,167 @@ function pdfDoc(){
   };
   return P;
 }
-async function pdfLogo(){   // the site logo as a JPEG on the header's brown, or null (then the PDF goes without it)
+async function pdfLogo(){   // the site logo on the header's brown: a JPEG for the PDF and a canvas for the image, or null
   for (const src of ["logo.png", "site_assets/logo.png"]){
     try {
       const img = new Image(); img.src = src; await img.decode();
-      const cv = document.createElement("canvas"); cv.width = cv.height = 160;
-      const g = cv.getContext("2d"); g.fillStyle = "#4b2e17"; g.fillRect(0, 0, 160, 160); g.drawImage(img, 0, 0, 160, 160);
-      return {w: 160, h: 160, data: atob(cv.toDataURL("image/jpeg", 0.92).split(",")[1])};
+      const cv = document.createElement("canvas"); cv.width = cv.height = 200;
+      const g = cv.getContext("2d"); g.fillStyle = "#4b2e17"; g.fillRect(0, 0, 200, 200); g.drawImage(img, 0, 0, 200, 200);
+      return {w: 200, h: 200, cv, data: atob(cv.toDataURL("image/jpeg", 0.92).split(",")[1])};
     } catch {}
   }
   return null;
 }
-async function downloadPdf(){
-  if (!LAST) return;
-  const {me, mine, trades, net, nTrades, grade} = LAST, custom = mine.some(k => k.c);   // Browns picks only: no other teams' picks in the PDF
-  const BROWN = "#4b2e17", ACC = "#d9480f", MUTED = "#6f6359", LINE = "#ddd5cd", SUNK = "#f5f1ec", GOOD = "#2f7d4f", BAD = "#b83a2b";
-  const today = new Date().toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"});
-  const title = `${teamLabel(me)} 2027 draft class`;
-  const P = pdfDoc(), img = await pdfLogo(), R = PDF_W - PDF_M;
-  let pageNo = 1;
-  const footer = () => {
-    P.line(PDF_M, 752, R, 752, LINE);
-    P.text(PDF_M, 768, "brownsnfldraftmodel.com", {size: 9, bold: true, color: BROWN});
-    P.text(R, 768, `Mock draft simulator · Board updated ${D.updated} · Page ${pageNo}`, {size: 8, color: MUTED, align: "right"});
+// The same drawing calls, onto a canvas (for the image). Coordinates in points, y from the top.
+function cvPainter(W, H, scale, logo){
+  const cv = document.createElement("canvas"); cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
+  const g = cv.getContext("2d"); g.scale(scale, scale); g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  const path = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  return {cv,
+    text(x, y, s, o = {}){ const size = o.size || 10, bold = !!o.bold;
+      s = pdfFit(String(s ?? "").replace(/<[^>]*>/g, ""), size, bold, o.max);
+      g.font = `${bold ? "bold " : ""}${size}px Helvetica, Arial, sans-serif`; g.fillStyle = o.color || "#21170f";
+      g.textAlign = o.align || "left"; g.textBaseline = "alphabetic"; g.fillText(s, x, y); },
+    rect(x, y, w, h, c){ g.fillStyle = c; g.fillRect(x, y, w, h); },
+    rrect(x, y, w, h, r, c){ g.fillStyle = c; path(x, y, w, h, r); g.fill(); },
+    line(x1, y1, x2, y2, c, wd = 0.6){ g.strokeStyle = c; g.lineWidth = wd; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); },
+    image(x, y, w, h){ if (logo) g.drawImage(logo.cv, x, y, w, h); },
   };
-  const newPage = () => { footer(); P.page(); pageNo++; };
+}
+// Your class on one page (Browns picks only, no other teams' picks), drawn by the PDF writer or the canvas painter.
+function drawClass(P, logo){
+  const {me, mine, trades, net, nTrades, grade} = LAST, custom = mine.some(k => k.c);
+  const W = PDF_W, M = PDF_M, R = W - M;
+  const BROWN = "#4b2e17", INK = "#21170f", ACC = "#d9480f", MUTED = "#7a6d62", LINE = "#e4dcd3", CARD = "#f7f3ee", GOOD = "#2f7d4f", MID = "#8b6a45", BAD = "#b83a2b";
+  const gColor = g => g[0] === "A" ? GOOD : g[0] === "B" ? MID : BAD, sign = x => (x > 0 ? "+" : "") + x;
+  const rounds = (S && S.rounds) || Math.max(1, ...mine.map(k => k.round));
 
-  // header band
-  P.rect(0, 0, PDF_W, 92, BROWN);
-  P.rect(0, 92, PDF_W, 4, ACC);
-  const tx = img ? PDF_M + 66 : PDF_M;
-  if (img) P.image(PDF_M, 16, 56, 56);
-  P.text(tx, 32, "BROWNS NFL DRAFT MODEL · 2027 MOCK DRAFT", {size: 8.5, bold: true, color: "#f6b48f"});
-  P.text(tx, 58, title, {size: 21, bold: true, color: "#ffffff", max: 470 - tx});
-  const bits = [today, `${S.rounds || 7} round${(S.rounds || 7) > 1 ? "s" : ""}`];
+  // header
+  P.rect(0, 0, W, 120, BROWN);
+  const tx = logo ? M + 72 : M;
+  if (logo) P.image(M, 30, 58, 58);
+  P.text(tx, 46, "2027 MOCK DRAFT", {size: 9, bold: true, color: "#f3a77c"});
+  P.text(tx, 74, `${teamLabel(me)} draft class`, {size: 22, bold: true, color: "#ffffff", max: R - 92 - tx});
+  const bits = [new Date().toLocaleDateString("en-US", {month: "long", day: "numeric", year: "numeric"}), `${rounds} round${rounds > 1 ? "s" : ""}`];
   if (nTrades) bits.push(`${nTrades} trade${nTrades > 1 ? "s" : ""}`);
   if (custom) bits.push("own big board");
-  P.text(tx, 76, bits.join(" · "), {size: 9, color: "#e3c6a8"});
-  P.rect(492, 14, 80, 64, ACC);
-  P.text(532, 54, grade, {size: 30, bold: true, color: "#ffffff", align: "center"});
-  P.text(532, 70, "CLASS GRADE", {size: 7, bold: true, color: "#ffffff", align: "center"});
+  P.text(tx, 94, bits.join("  ·  "), {size: 9.5, color: "#dcc3a8"});
+  P.rrect(R - 78, 24, 78, 72, 10, "#ffffff");
+  P.text(R - 39, 69, grade, {size: 32, bold: true, color: BROWN, align: "center"});
+  P.text(R - 39, 87, "CLASS GRADE", {size: 6.5, bold: true, color: MUTED, align: "center"});
 
-  // your picks
-  let y = 126;
-  P.text(PDF_M, y, "YOUR PICKS", {size: 9, bold: true, color: ACC});
-  y += 18;
-  const cols = [[PDF_M, "PICK"], [PDF_M + 62, "PLAYER"], [PDF_M + 232, "POS"], [PDF_M + 300, "SCHOOL"]];
-  cols.forEach(([x, h]) => P.text(x, y, h, {size: 7.5, bold: true, color: MUTED}));
-  P.text(R - 64, y, custom ? "YOUR RANK" : "BOARD RANK", {size: 7.5, bold: true, color: MUTED, align: "right"});
-  P.text(R, y, "VALUE", {size: 7.5, bold: true, color: MUTED, align: "right"});
-  y += 6; P.line(PDF_M, y, R, y, LINE);
-  if (!mine.length){ y += 20; P.text(PDF_M, y, "No picks in the rounds you drafted.", {size: 10, color: MUTED}); }
-  mine.forEach((k, i) => {
-    if (y > 712){ newPage(); y = PDF_M + 10; }
-    const p = pmap[k.r], g = pickGrade(k.pick, k.c ?? k.r);
-    if (i % 2 === 0) P.rect(PDF_M, y + 1, R - PDF_M, 24, SUNK);
-    y += 17;
-    P.text(PDF_M + 6, y, `R${k.round} #${k.pick}`, {size: 10, bold: true, color: BROWN});
-    P.text(PDF_M + 62, y, p.n, {size: 11, bold: true, max: 164});
-    P.text(PDF_M + 232, y, posL(p), {size: 9.5, max: 64});
-    P.text(PDF_M + 300, y, p.s, {size: 9.5, color: MUTED, max: 120});
-    P.text(R - 64, y, "#" + (k.c ?? p.r), {size: 10, align: "right"});
-    P.text(R - 6, y, g, {size: 11, bold: true, align: "right", color: g[0] === "A" ? GOOD : g[0] === "C" || g[0] === "D" ? BAD : "#21170f"});
-    y += 8;
-  });
+  // trades are sized first so the picks can fill the rest of the page
+  const deals = Array.isArray(trades) ? trades : [], compact = deals.length > 3, TW = R - M - 120;
+  const dealRows = deals.map(x => compact
+    ? {x, lines: pdfWrap(`${teamLabel(x.partner)}: sent ${x.sent.join(" + ")}, got ${x.got.join(" + ")}`, 9.5, false, TW)}
+    : {x, sent: pdfWrap(x.sent.join(" + "), 9.5, false, TW - 40), got: pdfWrap(x.got.join(" + "), 9.5, false, TW - 40)});
+  const dealH = d => compact ? 6 + d.lines.length * 14 : 30 + (d.sent.length + d.got.length) * 14;
+  const tradesH = !nTrades ? 0 : 30 + (deals.length ? dealRows.reduce((t, d) => t + dealH(d) + 6, 0) : 18);
+  const viaTrade = k => { const d = deals.find(x => x.got.some(g => g.startsWith(`#${k.pick} `))); return d ? `  ·  via trade with ${d.partner}` : ""; };
 
-  // trades
-  if (nTrades){
-    y += 26;
-    if (y > 700){ newPage(); y = PDF_M + 10; }
-    const sign = x => (x > 0 ? "+" : "") + x;
-    P.text(PDF_M, y, "TRADES", {size: 9, bold: true, color: ACC});
-    P.text(PDF_M + 52, y, `net ${sign(net)} pts`, {size: 9, bold: true, color: net >= 0 ? GOOD : BAD});
-    y += 6;
-    if (Array.isArray(trades)) for (const x of trades){
-      const lines = pdfWrap(pdfSafe(`With ${teamLabel(x.partner)}: sent ${x.sent.join(" + ")}, got ${x.got.join(" + ")} (${sign(x.net)} pts)`), 9.5, false, R - PDF_M - 12);
-      for (const ln of lines){ if (y > 735){ newPage(); y = PDF_M + 10; } y += 14; P.text(PDF_M + 12, y, ln, {size: 9.5}); }
-      P.rect(PDF_M + 2, y - 14 * (lines.length - 1) - 7, 4, 4, ACC);
+  // picks
+  let y = 150;
+  P.text(M, y, `${mine.length} PICK${mine.length === 1 ? "" : "S"}`, {size: 8.5, bold: true, color: ACC});
+  P.text(R, y, custom ? "YOUR RANK  ·  VALUE" : "BOARD RANK  ·  VALUE", {size: 7.5, bold: true, color: MUTED, align: "right"});
+  y += 12;
+  const gap = 6, n = Math.max(1, mine.length);
+  const rowH = Math.max(26, Math.min(50, (734 - tradesH - y) / n - gap)), big = rowH >= 40;
+  if (!mine.length){ y += 20; P.text(M, y, "No picks in the rounds you drafted.", {size: 10.5, color: MUTED}); y += 10; }
+  for (const k of mine){
+    const p = pmap[k.r], g = pickGrade(k.pick, k.c ?? k.r), mid = y + rowH / 2;
+    P.rrect(M, y, R - M, rowH, 8, CARD);
+    if (big){
+      P.text(M + 34, mid + 1, "#" + k.pick, {size: 15, bold: true, color: BROWN, align: "center"});
+      P.text(M + 34, mid + 13, "ROUND " + k.round, {size: 6.5, bold: true, color: MUTED, align: "center"});
+      P.line(M + 68, y + 9, M + 68, y + rowH - 9, LINE, 1);
+      P.text(M + 82, mid - 1, p.n, {size: 13.5, bold: true, color: INK, max: R - 140 - M - 82});
+      P.text(M + 82, mid + 13, `${posL(p)}  ·  ${p.s}${viaTrade(k)}`, {size: 9.5, color: MUTED, max: R - 140 - M - 82});
+    } else {
+      P.text(M + 12, mid + 4, `R${k.round} #${k.pick}`, {size: 10, bold: true, color: BROWN});
+      P.text(M + 74, mid + 4, p.n, {size: 11.5, bold: true, color: INK, max: 190});
+      P.text(M + 272, mid + 4, `${posL(p)}  ·  ${p.s}${viaTrade(k) ? "  ·  trade" : ""}`, {size: 9, color: MUTED, max: R - 120 - M - 272});
     }
-    else { y += 14; P.text(PDF_M + 12, y, `${nTrades} trade${nTrades > 1 ? "s" : ""} made.`, {size: 9.5}); }
+    P.text(R - 60, mid + 3.5, "#" + (k.c ?? p.r), {size: 10, color: MUTED, align: "right"});
+    P.rrect(R - 50, mid - 11, 40, 22, 11, gColor(g));
+    P.text(R - 30, mid + 4, g, {size: 11, bold: true, color: "#ffffff", align: "center"});
+    y += rowH + gap;
   }
-  footer();
-  const blob = P.blob(img, title);
+
+  // trades: every deal, what went out and what came back
+  if (nTrades){
+    y += 16;
+    P.text(M, y, `TRADES (${nTrades})`, {size: 8.5, bold: true, color: ACC});
+    P.text(R, y, `net ${sign(net)} pts`, {size: 9, bold: true, color: net >= 0 ? GOOD : BAD, align: "right"});
+    y += 10;
+    if (!deals.length){ y += 14; P.text(M + 2, y, `${nTrades} trade${nTrades > 1 ? "s" : ""} made.`, {size: 9.5, color: INK}); }
+    for (const d of dealRows){
+      const h = dealH(d), x = d.x, col = x.net >= 0 ? GOOD : BAD;
+      P.rrect(M, y, R - M, h, 8, CARD);
+      P.rrect(M, y, 4, h, 2, ACC);
+      if (compact){
+        d.lines.forEach((ln, i) => P.text(M + 16, y + 17 + i * 14, ln, {size: 9.5, color: INK}));
+        P.text(R - 12, y + 17, `${sign(x.net)} pts`, {size: 9.5, bold: true, color: col, align: "right"});
+      } else {
+        let ty = y + 19;
+        P.text(M + 16, ty, `Trade with ${teamLabel(x.partner)}`, {size: 10.5, bold: true, color: INK, max: TW});
+        P.text(R - 12, ty, `${sign(x.net)} pts`, {size: 10, bold: true, color: col, align: "right"});
+        for (const [lab, lines] of [["SENT", d.sent], ["GOT", d.got]]){
+          lines.forEach((ln, i) => { ty += 14;
+            if (!i) P.text(M + 16, ty, lab, {size: 7, bold: true, color: MUTED});
+            P.text(M + 56, ty, ln, {size: 9.5, color: INK}); });
+        }
+      }
+      y += h + 6;
+    }
+  }
+
+  // footer
+  P.line(M, 750, R, 750, LINE, 1);
+  P.text(M, 768, "brownsnfldraftmodel.com", {size: 10, bold: true, color: BROWN});
+  P.text(R, 768, `Make your own mock draft  ·  Board updated ${D.updated}`, {size: 8.5, color: MUTED, align: "right"});
+}
+const classFile = ext => `${LAST.me}-2027-mock-draft-${new Date().toISOString().slice(0, 10)}.${ext}`;
+function saveBlob(blob, name){
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${me}-2027-mock-draft-${new Date().toISOString().slice(0, 10)}.pdf`;
+  a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function downloadPdf(){
+  if (!LAST) return;
+  const logo = await pdfLogo(), P = pdfDoc();
+  drawClass(P, logo);
+  saveBlob(P.blob(logo, `${teamLabel(LAST.me)} 2027 draft class`), classFile("pdf"));
+}
+// The image (1080 wide, about 4:5): made as soon as the recap shows, so a tap can open the share sheet right away
+// (phones only allow the share sheet straight from a tap).
+let IMG = null;
+async function makeImage(){
+  const logo = await pdfLogo(), C = cvPainter(PDF_W, PDF_H, 1080 / PDF_W, logo);
+  drawClass(C, logo);
+  return await new Promise(r => C.cv.toBlob(r, "image/png"));
+}
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+function showImage(blob){   // fallback for phones without the share sheet (e.g. in-app browsers): press and hold to save
+  const url = URL.createObjectURL(blob), el = document.createElement("div");
+  el.className = "imgsheet";
+  el.innerHTML = `<div class="imgbox"><img alt="Your mock draft" src="${url}"><p>Press and hold the image, then tap <b>Save to Photos</b> (iPhone) or <b>Download image</b> (Android).</p><button class="btn">Done</button></div>`;
+  el.onclick = e => { if (e.target === el || e.target.closest("button")){ el.remove(); URL.revokeObjectURL(url); } };
+  document.body.appendChild(el);
+}
+async function saveImage(){
+  const blob = await (IMG || (IMG = makeImage()));
+  if (!blob) throw new Error("no image");
+  const name = classFile("png");
+  if (TOUCH){
+    const file = new File([blob], name, {type: "image/png"});
+    if (navigator.canShare && navigator.canShare({files: [file]})){
+      try { await navigator.share({files: [file]}); return; }
+      catch (e){ if (e.name === "AbortError") return; }
+    }
+    return showImage(blob);
+  }
+  saveBlob(blob, name);
 }
 
 function finish(){
@@ -1066,6 +1154,8 @@ $("tradePanel").onclick = e => { if (e.target.closest("#takeCounter")) return ac
   const b = e.target.closest(".chipbtn"); if (!b) return;
   const set = S.sel[b.dataset.w]; set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id); $("tradeMsg").textContent = ""; renderTrade(); };
 $("propose").onclick = propose;
+if (TOUCH) $("img").textContent = "Save to Photos";
+$("img").onclick = () => saveImage().catch(() => alert("Sorry, the image couldn't be made in this browser."));
 $("pdf").onclick = () => downloadPdf().catch(() => alert("Sorry, the PDF couldn't be made in this browser."));
 $("whatTake").onclick = whatWouldItTake;
 $("offerYes").onclick = () => { const o = S.offer, slot = S.order[S.i]; if (!o) return;
@@ -1073,11 +1163,14 @@ $("offerYes").onclick = () => { const o = S.offer, slot = S.order[S.i]; if (!o) 
 $("offerNo").onclick = () => { S.offer = null; $("offer").hidden = true; };
 $("offerCounter").onclick = counterOffer;
 
-// shared result: #c=CLE.18-5.21-30~2_35  (picks, then number of trades and net trade points)
-const m = location.hash.match(/^#c=([A-Z]{2,3})((?:\.\d+-\d+(?:-\d+)?)*)(?:~(\d+)_(-?\d+))?$/);
+// shared result: #c=CLE.18-5.21-30~2_35~<deals>  (picks, then number of trades and net trade points, then the deals)
+const m = location.hash.match(/^#c=([A-Z]{2,3})((?:\.\d+-\d+(?:-\d+)?)*)(?:~(\d+)_(-?\d+)(?:~([A-Za-z0-9_-]+))?)?$/);
 if (m && m[1] === MY_TEAM && D.teams[m[1]]){
   const mine = m[2].split(".").filter(Boolean).map(x => { const [pick, r, c] = x.split("-").map(Number); return {pick, r, ...(c ? {c} : {}), round: D.order[pick-1]?.round ?? "?"}; }).filter(k => pmap[k.r]);
-  showRecap(m[1], mine, null, m[3] ? {n: +m[3], net: +m[4]} : null);
+  let deals = null; const clean = v => String(v).replace(/[^A-Za-z0-9 #()+.-]/g, "").slice(0, 40);
+  try { deals = m[5] ? JSON.parse(unb64url(m[5])).filter(d => Array.isArray(d) && D.teams[d[0]]).map(([partner, sent, got, net]) =>
+    ({partner, sent: sent.map(clean), got: got.map(clean), net: Math.round(+net) || 0})) : null; } catch {}
+  showRecap(m[1], mine, null, deals && deals.length ? deals : m[3] ? {n: +m[3], net: +m[4]} : null);
 }
 </script>
 </body>
