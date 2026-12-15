@@ -139,6 +139,12 @@ tr.need td:first-child{box-shadow:inset 3px 0 var(--accent)}
 .log li.slot.gone .num{text-decoration:line-through}
 .log .sub{display:block;color:var(--muted);font:600 11px/1.6 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:10px 0 2px;border:0}
 .counter{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.askdlg{width:min(420px,calc(100vw - 32px));border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:10px;padding:22px;background:var(--surface);color:var(--fg);text-align:center}
+.askdlg::backdrop{background:rgba(20,12,6,.6)}
+.askdlg h2{margin:4px 0 8px}
+.askdlg p{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.45}
+.askdlg .yn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.askdlg .btn{min-height:48px}
 .btn.sm{padding:5px 10px;font-size:13px}
 </style>
 <!-- Player profile pop-up, shared by the board (build_page.py) and the simulator (build_sim.py).
@@ -325,6 +331,13 @@ document.addEventListener("keydown", e => {
       </div>
     </div>
   </section>
+
+  <dialog class="askdlg" id="tradeAsk" aria-labelledby="tradeAskT" aria-describedby="tradeAskP">
+    <div class="eyebrow">Before the draft starts</div>
+    <h2 id="tradeAskT">Do you want to make a trade?</h2>
+    <p id="tradeAskP">The draft is paused. You can also trade at any time once it's running.</p>
+    <div class="yn"><button class="btn" id="askYes">Yes</button><button class="btn ghost" id="askNo">No</button></div>
+  </dialog>
 
   <section id="recapView" hidden style="display:grid;gap:18px">
     <div class="card" style="display:grid;gap:14px">
@@ -602,7 +615,7 @@ function step(){
   $("onTeam").innerHTML = `<span class="chip" style="background:${D.teams[slot.team]?.color||"#777"}"></span>${teamLabel(slot.team)}` + (slot.team === S.me ? " · <span style='color:var(--accent)'>you're on the clock</span>" : "");
   renderAvail();
   if (!$("tradePanel").hidden) renderTrade();
-  if (S.tradeOpen || S.paused) return;
+  if (S.asking || S.tradeOpen || S.paused) return;
   if (slot.team === S.me){
     // sometimes a team calls to move up into your pick
     if (!S.offered.has(slot.pick)){
@@ -714,7 +727,18 @@ function openTrade(){
   renderTrade();
   $("tradePanel").scrollIntoView({behavior: "smooth", block: "nearest"});
 }
-function closeTrade(){ S.tradeOpen = false; $("tradePanel").hidden = true; step(); }
+// the question that holds the draft before the first pick: Yes opens the trade panel, No starts the picks
+function askTrade(){ S.asking = true; step(); $("tradeAsk").showModal(); }
+function answerTrade(yes){
+  if (!S.asking) return;
+  S.asking = false;
+  $("tradeAsk").close();
+  if (!yes) return step();
+  openTrade();
+  $("closeTrade").textContent = "Start the draft";
+  $("partner").focus({preventScroll: true});
+}
+function closeTrade(){ S.tradeOpen = false; $("closeTrade").textContent = "Close"; $("tradePanel").hidden = true; step(); }
 function selAssets(which){ return S.assets.filter(a => S.sel[which].has(a.id)); }
 function chipList(t, which){
   return tradable(t).sort((x, y) => (x.y - y.y) || (x.y === 2027 ? x.pick - y.pick : x.round - y.round)).map(a =>
@@ -1193,8 +1217,8 @@ function start(){
   $("setupView").hidden = true; $("recapView").hidden = true; $("draftView").hidden = false; $("fanbar").hidden = true;
   $("tradePanel").hidden = true; $("offer").hidden = true;
   $("pause").textContent = "Pause"; logView = "recent"; renderLog();
-  clearHash();
-  step();
+  clearHash(); $("closeTrade").textContent = "Close";
+  askTrade();
 }
 
 function renderFilters(){
@@ -1257,6 +1281,9 @@ try {
 $("avail").onclick = e => { const b = e.target.closest(".draft"); if (b) makePick(pmap[+b.dataset.r]); };
 $("tradeBtn").onclick = () => $("tradePanel").hidden ? openTrade() : closeTrade();
 $("closeTrade").onclick = closeTrade;
+$("askYes").onclick = () => answerTrade(true);
+$("askNo").onclick = () => answerTrade(false);
+$("tradeAsk").oncancel = e => { e.preventDefault(); answerTrade(false); };   // Escape = No
 $("partner").onchange = () => { S.sel.get = new Set(); $("tradeMsg").textContent = ""; renderTrade(); };
 $("tradePanel").onclick = e => { if (e.target.closest("#takeCounter")) return acceptCounter();
   const b = e.target.closest(".chipbtn"); if (!b) return;
