@@ -392,6 +392,21 @@ document.addEventListener("keydown", e => {
         <div id="ageTrendNotes" class="legend" style="display:grid;gap:6px;margin:0"></div>
       </div>
       <div class="panel">
+        <h2>Backtest: does the board predict Berry?</h2>
+        <p class="legend" style="margin:0">We rebuilt the board before each draft from 2020 to 2025 using only what was known then. ESPN's pre-draft big board stands in for the consensus, needs come from the prior season, and Berry's tendencies are learned only from his earlier drafts. At each of his 43 picks, this shows where his actual player ranked in the board's order among everyone still available (1 = the board's top choice). Each row adds one factor.</p>
+        <div class="tablebox"><table style="min-width:380px"><thead><tr>
+          <th>Board version</th><th class="r">Median rank</th><th class="r">Top 10</th><th class="r">Top 25</th>
+        </tr></thead><tbody>
+          <tr><td>Consensus only</td><td class="r num">17</td><td class="r num">42%</td><td class="r num">65%</td></tr>
+          <tr><td>+ Need</td><td class="r num">16</td><td class="r num">37%</td><td class="r num">67%</td></tr>
+          <tr><td>+ Berry position</td><td class="r num">18</td><td class="r num">40%</td><td class="r num">60%</td></tr>
+          <tr><td>+ Age</td><td class="r num">13</td><td class="r num">47%</td><td class="r num">60%</td></tr>
+          <tr><td>+ RAS</td><td class="r num">14</td><td class="r num">44%</td><td class="r num">65%</td></tr>
+          <tr><td>+ Conference and weight (full board)</td><td class="r num">15</td><td class="r num">44%</td><td class="r num">65%</td></tr>
+        </tbody></table></div>
+        <p class="legend" style="margin:0">The full board ranked Berry's actual pick higher than consensus alone 24 times and lower 15 times. Age helped most. Position history alone didn't help, because the positions he takes move with need from year to year. With 43 picks, no single factor's effect is statistically clear, which is why each one stays small. The board's order matched which players succeeded (career value per season, 2020–2023 classes) about as well as the consensus did, which is expected: the Browns factors reshuffle players of similar talent rather than find better ones.</p>
+      </div>
+      <div class="panel">
         <h2>Every Berry pick, 2020–2026</h2>
         <div class="tablebox" style="max-height:520px;overflow:auto"><table id="berryTable" style="min-width:460px"><thead><tr>
           <th class="r">Yr</th><th class="r">Pick</th><th>Player</th><th>Pos</th><th class="r">Age</th><th>RAS</th>
