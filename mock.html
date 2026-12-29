@@ -308,8 +308,8 @@ document.addEventListener("keydown", e => {
         <div><div class="eyebrow">You get</div><div class="chips" id="getList"></div></div>
       </div>
       <div class="meter"><div class="bar"><i id="meterFill"></i></div><div class="num" id="meterText"></div></div>
-      <div class="row"><button class="btn" id="propose">Propose trade</button><button class="btn ghost" id="whatTake">What would it take?</button><button class="btn ghost" id="closeTrade">Close</button><span id="tradeMsg"></span></div>
-      <p class="foot" style="margin:0">Picks are valued on a trade-value curve (pick #1 = 1,000 points). A 2028 pick counts as the middle of the next round down. Teams want a little extra to move down, more for a top-10 pick. The draft pauses while this is open.</p>
+      <div class="row"><button class="btn" id="propose">Propose trade</button><button class="btn ghost" id="force" disabled title="Make this trade even if they'd say no">Force trade</button><button class="btn ghost" id="whatTake">What would it take?</button><button class="btn ghost" id="closeTrade">Close</button><span id="tradeMsg"></span></div>
+      <p class="foot" style="margin:0">Picks are valued on a trade-value curve (pick #1 = 1,000 points). A 2028 pick counts as the middle of the next round down. Teams want a little extra to move down, more for a top-10 pick. Force trade makes the deal even if they'd say no; forced trades don't affect your grade, and a draft with one isn't counted in the fan consensus. The draft pauses while this is open.</p>
     </div>
     <div class="grid">
       <div class="card">
@@ -477,9 +477,9 @@ function premium(cpu, gives){
 function cpuAccepts(cpu, gets, gives){
   return gets.length > 0 && gives.length > 0 && sumPts(gets) >= sumPts(gives) * (1 + premium(cpu, gives));
 }
-function doTrade(a, b, aGives, bGives){
+function doTrade(a, b, aGives, bGives, forced = false){
   const entry = {type: "trade", a, b, aGives: aGives.map(label), bGives: bGives.map(label),
-                 net: Math.round(sumPts(bGives) - sumPts(aGives)), at: S.i};
+                 net: Math.round(sumPts(bGives) - sumPts(aGives)), at: S.i, ...(forced ? {forced} : {})};
   aGives.forEach(x => setOwner(x, b));
   bGives.forEach(x => setOwner(x, a));
   [...aGives, ...bGives].forEach(x => { if (x.team === S.me) S.everMine.add(x.id); });
@@ -756,6 +756,7 @@ function renderTrade(){
   const need = get.length ? sumPts(get) * (1 + premium(t, get)) : 0;
   const sp = sumPts(send), gp = sumPts(get);
   const ok = get.length && send.length && sp >= need;
+  $("force").disabled = !(get.length && send.length);
   $("meterFill").style.width = (need ? Math.min(100, 100 * sp / need) : 0) + "%";
   $("meterFill").className = ok ? "ok" : "";
   $("meterText").innerHTML = `You send <b>${Math.round(sp)}</b> pts · you get <b>${Math.round(gp)}</b> pts`
@@ -774,11 +775,19 @@ function propose(){
   }
   finishTrade(t, send, get);
 }
-function finishTrade(t, send, get){
+// Make the selected trade whether or not the partner likes it. One they'd accept anyway is just a normal trade.
+function forceTrade(){
+  const t = $("partner").value, send = selAssets("send"), get = selAssets("get");
+  if (!send.length || !get.length){ $("tradeMsg").textContent = "Pick at least one pick on each side."; return; }
+  finishTrade(t, send, get, !cpuAccepts(t, send, get));
+}
+function finishTrade(t, send, get, forced = false){
   S.counter = null;
-  doTrade(S.me, t, send, get);
+  doTrade(S.me, t, send, get, forced);
+  // an open offer dies if this trade moved the pick they wanted or a pick they were offering
+  if (S.offer && (S.order[S.i].team !== S.me || S.offer.pkg.some(a => a.team !== S.offer.team))){ S.offer = null; $("offer").hidden = true; }
   renderLog();
-  $("tradeMsg").innerHTML = `<span class="pos-good">Trade done.</span>`;
+  $("tradeMsg").innerHTML = `<span class="pos-good">${forced ? "Trade forced." : "Trade done."}</span>`;
   S.sel = {send: new Set(), get: new Set()};
   renderTrade();
 }
@@ -846,7 +855,7 @@ function logItem(k, me){
   if (k.type === "note") return `<li class="note"><span class="num">↩</span><span>${k.text}</span></li>`;
   if (k.type === "trade"){
     const mine = k.a === me || k.b === me;
-    return `<li class="trade ${mine?"me":""}"><span class="num">⇄</span><span><b>Trade:</b> ${teamLabel(k.a)} send ${k.aGives.join(" + ")} to ${teamLabel(k.b)} for ${k.bGives.join(" + ")}</span></li>`;
+    return `<li class="trade ${mine?"me":""}"><span class="num">⇄</span><span><b>${k.forced ? "Forced trade" : "Trade"}:</b> ${teamLabel(k.a)} send ${k.aGives.join(" + ")} to ${teamLabel(k.b)} for ${k.bGives.join(" + ")}</span></li>`;
   }
   const p = pmap[k.r];
   return `<li class="${k.team === me ? "me" : ""}"><span class="num">${k.pick}</span><span>${profName(p.n)}, ${posL(p)}, ${p.s}<br><span class="tm"><span class="chip" style="background:${D.teams[k.team]?.color||"#777"}"></span>${teamLabel(k.team)}${k.via?` (via ${k.via})`:""} · board #${p.r}</span></span></li>`;
@@ -910,7 +919,9 @@ function showRecap(me, mine, full, trades){
   $("recapTitle").textContent = `${teamLabel(me)} 2027 draft class`;
   const net = Array.isArray(trades) ? trades.reduce((t, x) => t + x.net, 0) : (trades ? trades.net : 0);
   const nTrades = Array.isArray(trades) ? trades.length : (trades ? trades.n : 0);
-  $("grade").textContent = classGrade(mine, net);
+  // forced trades show in the net points but don't move the grade
+  const gradeNet = Array.isArray(trades) ? trades.reduce((t, x) => t + (x.forced ? 0 : x.net), 0) : net;
+  $("grade").textContent = classGrade(mine, gradeNet);
   document.querySelector("#recapView thead th:nth-child(5)").textContent = mine.some(k => k.c) ? "Your rank" : "Board rank";
   LAST = {me, mine, full, trades, net, nTrades, grade: $("grade").textContent};
   IMG = makeImage().catch(() => null);
@@ -922,13 +933,13 @@ function showRecap(me, mine, full, trades){
   if (nTrades){
     th = `<div class="eyebrow" style="margin-bottom:6px">Trades · net <span class="${net >= 0 ? "pos-good" : "pos-bad"}">${sign(net)} pts</span></div>`;
     if (Array.isArray(trades)) th += `<ul style="margin:0;padding-left:18px">` + trades.map(x =>
-      `<li>With ${teamLabel(x.partner)}: sent ${x.sent.join(" + ")}, got ${x.got.join(" + ")} <span class="num ${x.net >= 0 ? "pos-good" : "pos-bad"}">(${sign(x.net)} pts)</span></li>`).join("") + `</ul>`;
+      `<li>${x.forced ? "Forced with" : "With"} ${teamLabel(x.partner)}: sent ${x.sent.join(" + ")}, got ${x.got.join(" + ")} <span class="num ${x.net >= 0 ? "pos-good" : "pos-bad"}">(${sign(x.net)} pts)</span></li>`).join("") + `</ul>`;
     else th += `<div class="foot">${nTrades} trade${nTrades > 1 ? "s" : ""} made.</div>`;
   }
   $("recapTrades").innerHTML = th;
   $("fullWrap").hidden = !full;
   if (full) $("fullLog").innerHTML = full.map(k => logItem(k, me)).join("");
-  const deals = Array.isArray(trades) ? trades.map(x => [x.partner, x.sent, x.got, x.net]) : null;
+  const deals = Array.isArray(trades) ? trades.map(x => [x.partner, x.sent, x.got, x.net, ...(x.forced ? [1] : [])]) : null;
   const code = me + "." + mine.map(k => k.pick + "-" + k.r + (k.c ? "-" + k.c : "")).join(".") + (nTrades ? `~${nTrades}_${net}` : "")
     + (deals && deals.length ? "~" + b64url(JSON.stringify(deals)) : "");
   $("copied").textContent = "";
@@ -1110,7 +1121,7 @@ function drawClass(P, logo){
         P.text(R - 12, y + 17, `${sign(x.net)} pts`, {size: 9.5, bold: true, color: col, align: "right"});
       } else {
         let ty = y + 19;
-        P.text(M + 16, ty, `Trade with ${teamLabel(x.partner)}`, {size: 10.5, bold: true, color: INK, max: TW});
+        P.text(M + 16, ty, `${x.forced ? "Forced trade" : "Trade"} with ${teamLabel(x.partner)}`, {size: 10.5, bold: true, color: INK, max: TW});
         P.text(R - 12, ty, `${sign(x.net)} pts`, {size: 10, bold: true, color: col, align: "right"});
         for (const [lab, lines] of [["SENT", d.sent], ["GOT", d.got]]){
           lines.forEach((ln, i) => { ty += 14;
@@ -1192,6 +1203,7 @@ async function submitDraft(mine){
   if (!mine.length || S.submitted) return;
   S.submitted = true;
   if (mine.every(k => k.auto)){ $("saved").textContent = "All picks were auto-picked, so this draft isn't counted in the fan consensus."; return; }
+  if (S.trades.some(t => t.forced)){ $("saved").textContent = "This draft has a forced trade, so it isn't counted in the fan consensus."; return; }
   const body = {v: 1, cid: clientId(), team: S.me, rounds: S.rounds, board: BOARD ? "custom" : D.updated, chaos: S.chaos, cpuTrades: S.cpuTrades,
     grade: $("grade").textContent, picks: mine.map(k => ({pick: k.pick, round: k.round, slot: k.slot, r: k.r, n: pmap[k.r].n, auto: !!k.auto})),
     trades: S.trades.map(t => ({sent: t.sent, got: t.got, net: t.net, dir: t.dir}))};
@@ -1289,6 +1301,7 @@ $("tradePanel").onclick = e => { if (e.target.closest("#takeCounter")) return ac
   const b = e.target.closest(".chipbtn"); if (!b) return;
   const set = S.sel[b.dataset.w]; set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id); $("tradeMsg").textContent = ""; renderTrade(); };
 $("propose").onclick = propose;
+$("force").onclick = forceTrade;
 if (TOUCH) $("img").textContent = "Save to Photos";
 $("img").onclick = () => saveImage().catch(() => alert("Sorry, the image couldn't be made in this browser."));
 $("pdf").onclick = () => downloadPdf().catch(() => alert("Sorry, the PDF couldn't be made in this browser."));
@@ -1303,8 +1316,8 @@ const m = location.hash.match(/^#c=([A-Z]{2,3})((?:\.\d+-\d+(?:-\d+)?)*)(?:~(\d+
 if (m && m[1] === MY_TEAM && D.teams[m[1]]){
   const mine = m[2].split(".").filter(Boolean).map(x => { const [pick, r, c] = x.split("-").map(Number); return {pick, r, ...(c ? {c} : {}), round: D.order[pick-1]?.round ?? "?"}; }).filter(k => pmap[k.r]);
   let deals = null; const clean = v => String(v).replace(/[^A-Za-z0-9 #()+.-]/g, "").slice(0, 40);
-  try { deals = m[5] ? JSON.parse(unb64url(m[5])).filter(d => Array.isArray(d) && D.teams[d[0]]).map(([partner, sent, got, net]) =>
-    ({partner, sent: sent.map(clean), got: got.map(clean), net: Math.round(+net) || 0})) : null; } catch {}
+  try { deals = m[5] ? JSON.parse(unb64url(m[5])).filter(d => Array.isArray(d) && D.teams[d[0]]).map(([partner, sent, got, net, forced]) =>
+    ({partner, sent: sent.map(clean), got: got.map(clean), net: Math.round(+net) || 0, ...(forced ? {forced: true} : {})})) : null; } catch {}
   showRecap(m[1], mine, null, deals && deals.length ? deals : m[3] ? {n: +m[3], net: +m[4]} : null);
 }
 </script>
