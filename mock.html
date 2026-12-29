@@ -308,8 +308,8 @@ document.addEventListener("keydown", e => {
         <div><div class="eyebrow">You get</div><div class="chips" id="getList"></div></div>
       </div>
       <div class="meter"><div class="bar"><i id="meterFill"></i></div><div class="num" id="meterText"></div></div>
-      <div class="row"><button class="btn" id="propose">Propose trade</button><button class="btn ghost" id="force" disabled title="Make this trade even if they'd say no">Force trade</button><button class="btn ghost" id="whatTake">What would it take?</button><button class="btn ghost" id="closeTrade">Close</button><span id="tradeMsg"></span></div>
-      <p class="foot" style="margin:0">Picks are valued on a trade-value curve (pick #1 = 1,000 points). A 2028 pick counts as the middle of the next round down. Teams want a little extra to move down, more for a top-10 pick. Force trade makes the deal even if they'd say no; forced trades don't affect your grade, and a draft with one isn't counted in the fan consensus. The draft pauses while this is open.</p>
+      <div class="row"><button class="btn" id="propose">Propose trade</button><button class="btn ghost" id="whatTake">What would it take?</button><button class="btn ghost" id="closeTrade">Close</button><span id="tradeMsg"></span></div>
+      <p class="foot" style="margin:0">Picks are valued on a trade-value curve (pick #1 = 1,000 points). A 2028 pick counts as the middle of the next round down. Teams want a little extra to move down, more for a top-10 pick. If they say no, you can force the trade; forced trades don't affect your grade, and a draft with one isn't counted in the fan consensus. The draft pauses while this is open.</p>
     </div>
     <div class="grid">
       <div class="card">
@@ -756,7 +756,6 @@ function renderTrade(){
   const need = get.length ? sumPts(get) * (1 + premium(t, get)) : 0;
   const sp = sumPts(send), gp = sumPts(get);
   const ok = get.length && send.length && sp >= need;
-  $("force").disabled = !(get.length && send.length);
   $("meterFill").style.width = (need ? Math.min(100, 100 * sp / need) : 0) + "%";
   $("meterFill").className = ok ? "ok" : "";
   $("meterText").innerHTML = `You send <b>${Math.round(sp)}</b> pts · you get <b>${Math.round(gp)}</b> pts`
@@ -768,9 +767,10 @@ function propose(){
   if (!cpuAccepts(t, send, get)){
     const c = cpuCounter(t, send, get);
     S.counter = c ? {t, send: c.send, get: c.get} : null;
+    const force = `<button class="btn ghost sm" id="force" title="Make your original trade anyway">Force trade</button>`;
     $("tradeMsg").innerHTML = `<span class="pos-bad">${D.teams[t].nick} said no.</span> `
-      + (c ? `<span class="counter">Their counter: ${c.text} <button class="btn sm" id="takeCounter">Accept counter</button></span>`
-           : `They have no counter. Try "What would it take?"`);
+      + (c ? `<span class="counter">Their counter: ${c.text} <span style="display:inline-flex;gap:8px"><button class="btn sm" id="takeCounter">Accept counter</button>${force}</span></span>`
+           : `<span class="counter">They have no counter. Try "What would it take?" or ${force}</span>`);
     return;
   }
   finishTrade(t, send, get);
@@ -1298,10 +1298,10 @@ $("askNo").onclick = () => answerTrade(false);
 $("tradeAsk").oncancel = e => { e.preventDefault(); answerTrade(false); };   // Escape = No
 $("partner").onchange = () => { S.sel.get = new Set(); $("tradeMsg").textContent = ""; renderTrade(); };
 $("tradePanel").onclick = e => { if (e.target.closest("#takeCounter")) return acceptCounter();
+  if (e.target.closest("#force")) return forceTrade();
   const b = e.target.closest(".chipbtn"); if (!b) return;
   const set = S.sel[b.dataset.w]; set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id); $("tradeMsg").textContent = ""; renderTrade(); };
 $("propose").onclick = propose;
-$("force").onclick = forceTrade;
 if (TOUCH) $("img").textContent = "Save to Photos";
 $("img").onclick = () => saveImage().catch(() => alert("Sorry, the image couldn't be made in this browser."));
 $("pdf").onclick = () => downloadPdf().catch(() => alert("Sorry, the PDF couldn't be made in this browser."));
